@@ -5,9 +5,14 @@ window.PHOTOBOOTH_CONFIG = window.PHOTOBOOTH_CONFIG ?? {
     cloudName: "dfr7tqzmn",
     uploadPreset: "Photobooth",
     folder: "photobooth",
+    logoPublicId: "",
+  },
+  app: {
+    publicBaseUrl: "",
   },
   qr: {
     libraryUrl: "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+    size: 280,
   },
 };
 

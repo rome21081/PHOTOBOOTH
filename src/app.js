@@ -32,6 +32,7 @@ export class PhotoboothApp {
     this.exporter = new ExportService({
       cloudinaryService: this.cloudinary,
       qrService: this.qr,
+      publicBaseUrl: window.PHOTOBOOTH_CONFIG?.app?.publicBaseUrl,
     });
     this.capture = new CaptureController(this.state, {
       onComplete: (complete) => this.setNextEnabled("compose", complete),
@@ -344,10 +345,27 @@ export class PhotoboothApp {
   mountExport() {
     const canvas = $("#compositionCanvas", this.root);
     this.exporter.preparePreview(canvas, $("#exportPreview", this.root));
+    $("#publishQRCode", this.root).onclick = () => this.exporter.publish(canvas, $("#publishStatus", this.root), this.getShareOptions());
     $("#downloadPNG", this.root).onclick = () => this.exporter.download(canvas, "png");
     $("#downloadJPG", this.root).onclick = () => this.exporter.download(canvas, "jpeg");
     $("#startOver", this.root).onclick = () => window.location.reload();
-    this.exporter.publish(canvas, $("#publishStatus", this.root));
+    $("#publishStatus", this.root).innerHTML = `
+      <div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        Customize the QR experience, then publish to create a public Cloudinary preview link.
+      </div>
+    `;
+  }
+
+  getShareOptions() {
+    return {
+      shareTitle: $("#shareTitle", this.root)?.value.trim(),
+      shareSubtitle: $("#shareSubtitle", this.root)?.value.trim(),
+      overlayText: $("#overlayText", this.root)?.value.trim(),
+      watermarkText: $("#watermarkText", this.root)?.value.trim(),
+      stylePreset: $("#stylePreset", this.root)?.value,
+      frameTheme: $("#frameTheme", this.root)?.value,
+      viewTheme: $("#viewTheme", this.root)?.value,
+    };
   }
 
   goToStep(index) {

@@ -1,6 +1,7 @@
 export class QRService {
   constructor(config = {}) {
     this.libraryUrl = config.libraryUrl ?? "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    this.size = config.size ?? 280;
     this.loadPromise = null;
   }
 
@@ -25,12 +26,13 @@ export class QRService {
 
     await this.loadLibrary();
     container.innerHTML = "";
+    container.classList.add("rounded-lg", "bg-white", "p-4");
 
     new window.QRCode(container, {
       text: url,
-      width: 220,
-      height: 220,
-      colorDark: "#111827",
+      width: this.size,
+      height: this.size,
+      colorDark: "#020617",
       colorLight: "#FFFFFF",
       correctLevel: window.QRCode.CorrectLevel.H,
     });
