@@ -61,8 +61,8 @@ export class PhotoboothApp {
       <div class="grid min-h-[calc(100vh-1.5rem)] gap-3 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
         <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] -translate-x-full flex-col border-r border-white/15 bg-white/95 p-4 shadow-2xl backdrop-blur-xl transition-transform duration-300 lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:w-auto lg:translate-x-0 lg:rounded-lg lg:border lg:border-white/60 lg:shadow-panel">
           <div class="border-b border-slate-200 pb-4">
-            <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">Photobooth</p>
-            <h1 class="mt-2 font-display text-xl font-bold leading-tight text-slate-950">LOVE ENCOUNTER 2026</h1>
+            <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">YAKAP Photobooth</p>
+            <h1 class="mt-2 font-display text-xl font-bold leading-tight text-slate-950">ANNUAL YOUTH ASSEMBLY 2026</h1>
             <p class="mt-2 text-sm leading-5 text-slate-600">Create a polished event keepsake in five focused steps.</p>
           </div>
           <nav aria-label="Process" class="mt-4 flex-1 overflow-y-auto">
@@ -78,7 +78,7 @@ export class PhotoboothApp {
           <header class="mb-3 rounded-lg border border-white/60 bg-white/95 px-4 py-3 shadow-panel backdrop-blur-xl sm:px-5">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">Isabela SouthEast District</p>
+                <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">NORTHEAST LUZON PHILIPPINES ANNUAL CONFERENCE</p>
                 <h2 class="mt-1 text-lg font-bold text-slate-950 sm:text-xl">Photobooth Studio</h2>
               </div>
               <button id="sidebarToggle" type="button" class="${buttonClasses.secondary} lg:hidden" aria-expanded="false" aria-controls="sidebar">Menu</button>

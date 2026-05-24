@@ -66,8 +66,8 @@ export class ExportService {
   buildShareUrl(imageUrl, options = {}) {
     const url = new URL("view.html", this.getShareBaseUrl());
     url.searchParams.set("image", imageUrl);
-    url.searchParams.set("title", options.shareTitle || "Photobooth Memory");
-    url.searchParams.set("subtitle", options.shareSubtitle || "LOVE ENCOUNTER 2026");
+    url.searchParams.set("title", options.shareTitle || "YAKAP Memory");
+    url.searchParams.set("subtitle", options.shareSubtitle || "ANNUAL YOUTH ASSEMBLY 2026");
     url.searchParams.set("theme", options.viewTheme || "light");
     return url.toString();
   }
