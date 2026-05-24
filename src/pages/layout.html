@@ -1,0 +1,25 @@
+<section class="space-y-6" aria-labelledby="layout-title">
+  <div class="max-w-3xl">
+    <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">Step 2</p>
+    <h2 id="layout-title" class="mt-2 text-2xl font-bold tracking-normal text-slate-950 sm:text-3xl">
+      Choose Your Layout
+    </h2>
+    <p class="mt-2 text-sm leading-6 text-slate-600">
+      Pick the final photo format. The number of captures updates automatically for the selected layout.
+    </p>
+  </div>
+
+  <div id="layoutGrid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"></div>
+
+  <div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 transition hover:border-slate-400 hover:bg-white">
+    <label for="templateUpload" class="flex cursor-pointer flex-col items-center gap-3 text-center">
+      <span class="grid h-12 w-12 place-items-center rounded-md border border-slate-200 bg-white text-2xl font-light shadow-sm" aria-hidden="true">+</span>
+      <span>
+        <strong class="block text-sm font-semibold text-slate-900">Upload Custom Template</strong>
+        <span class="text-sm text-slate-600">PNG template with transparent photo slots</span>
+      </span>
+    </label>
+    <input id="templateUpload" type="file" accept="image/png" class="sr-only" />
+    <div id="templateFeedback" class="mt-4" role="status" aria-live="polite"></div>
+  </div>
+</section>

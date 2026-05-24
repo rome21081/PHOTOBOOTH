@@ -1,0 +1,24 @@
+<section class="space-y-6" aria-labelledby="export-title">
+  <div class="max-w-3xl">
+    <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">Step 5</p>
+    <h2 id="export-title" class="mt-2 text-2xl font-bold tracking-normal text-slate-950 sm:text-3xl">
+      Save Your Creation
+    </h2>
+    <p class="mt-2 text-sm leading-6 text-slate-600">
+      Download the final image or publish it to Cloudinary and generate a QR code.
+    </p>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div class="rounded-lg border border-slate-200 bg-slate-100 p-4">
+      <img id="exportPreview" class="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" />
+    </div>
+
+    <aside class="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-5">
+      <button id="downloadPNG" type="button" class="primary-action w-full">Download PNG</button>
+      <button id="downloadJPG" type="button" class="primary-action w-full">Download JPEG</button>
+      <button id="startOver" type="button" class="secondary-action w-full">Start Over</button>
+      <div id="publishStatus" class="pt-2" role="status" aria-live="polite"></div>
+    </aside>
+  </div>
+</section>

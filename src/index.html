@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="LOVE ENCOUNTER 2026 web photobooth with camera capture, layouts, filters, downloads, Cloudinary uploads, and QR delivery."
+    />
+    <title>LOVE ENCOUNTER 2026 Photobooth Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      window.tailwind = window.tailwind || {};
+      window.tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              display: ["Comfortaa", "cursive"],
+              sans: ["Inter", "system-ui", "sans-serif"],
+            },
+            colors: {
+              brand: {
+                ink: "#111827",
+                rose: "#be123c",
+                wine: "#881337",
+                sky: "#0369a1",
+                gold: "#fbbf24",
+              },
+            },
+            boxShadow: {
+              studio: "0 18px 50px rgba(15, 23, 42, 0.08)",
+              panel: "0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.06)",
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="min-h-screen bg-slate-950 bg-[url('../bg.jpg')] bg-cover bg-center bg-scroll text-slate-950 antialiased md:bg-fixed">
+    <div class="min-h-screen bg-slate-950/55 backdrop-blur-[2px]">
+      <div id="app" class="mx-auto min-h-screen w-full max-w-[1440px] px-3 py-3 sm:px-5 sm:py-5 lg:px-6"></div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

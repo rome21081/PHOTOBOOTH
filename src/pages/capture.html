@@ -1,0 +1,43 @@
+<section class="space-y-6" aria-labelledby="capture-title">
+  <div class="max-w-3xl">
+    <p class="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">Step 3</p>
+    <h2 id="capture-title" class="mt-2 text-2xl font-bold tracking-normal text-slate-950 sm:text-3xl">
+      Capture Your Photos
+    </h2>
+    <p class="mt-2 text-sm leading-6 text-slate-600">
+      Use the shutter for one-by-one capture or start auto capture with a comfortable timer.
+    </p>
+  </div>
+
+  <div class="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
+    <div class="relative">
+      <video id="captureVideo" class="aspect-video w-full object-cover" autoplay playsinline muted></video>
+      <div id="countdownOverlay" class="absolute inset-0 hidden place-items-center bg-slate-950/70">
+        <span id="countdownNumber" class="font-display text-8xl font-bold text-white"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex flex-col items-center gap-4">
+    <button
+      id="captureBtn"
+      type="button"
+      class="h-20 w-20 rounded-full border-4 border-white bg-slate-950 shadow-panel outline outline-4 outline-slate-200 transition hover:scale-105 hover:bg-slate-800 focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+      aria-label="Capture photo"
+    ></button>
+
+    <div class="flex w-full max-w-xl flex-wrap items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <label for="autoCaptureTimer" class="text-sm font-semibold text-slate-700">Auto timer</label>
+      <select id="autoCaptureTimer" class="rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm">
+        <option value="3000">3 seconds</option>
+        <option value="5000">5 seconds</option>
+        <option value="10000">10 seconds</option>
+      </select>
+      <button id="autoCaptureBtn" type="button" class="secondary-action">Start Auto Capture</button>
+    </div>
+
+    <div id="captureStatus" class="min-h-5 text-center text-sm font-medium text-slate-600" aria-live="polite"></div>
+  </div>
+
+  <div id="thumbnailsContainer" class="flex flex-wrap justify-center gap-3" aria-label="Captured photos"></div>
+</section>

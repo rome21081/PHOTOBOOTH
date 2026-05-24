@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Tailwind source entry. The static app currently uses the Tailwind CDN for
+  zero-build deployment; this file is ready for a future CLI/PostCSS build.
+*/
