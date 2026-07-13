@@ -6,9 +6,10 @@ const CAPTURE_QUALITY = 0.86;
 const AUTO_CAPTURE_PAUSE = 150;
 
 export class CaptureController {
-  constructor(state, { onComplete }) {
+  constructor(state, { onComplete, getRemoteCapture = null }) {
     this.state = state;
     this.onComplete = onComplete;
+    this.getRemoteCapture = getRemoteCapture;
     this.bound = false;
     this.thumbnailElements = [];
   }
@@ -91,6 +92,9 @@ export class CaptureController {
     this.state.isCapturing = true;
     this.captureButton.disabled = true;
     this.setStatus("");
+    const remoteCapture = this.getRemoteCapture?.();
+    const remoteCapturePromise = remoteCapture ? remoteCapture({ duration }) : null;
+
     this.overlay.classList.remove("hidden");
     this.overlay.classList.add("grid");
 
@@ -103,7 +107,11 @@ export class CaptureController {
     this.overlay.classList.remove("grid");
 
     try {
-      await this.capturePhoto();
+      if (remoteCapturePromise) {
+        await this.captureRemotePhoto(remoteCapturePromise);
+      } else {
+        await this.capturePhoto();
+      }
     } finally {
       this.captureButton.disabled = false;
       this.state.isCapturing = false;
@@ -141,6 +149,23 @@ export class CaptureController {
     this.updateThumbnail(index);
     this.setStatus(this.state.allPhotosCaptured() ? "All photos captured. Ready to continue." : "");
     this.onComplete(this.state.allPhotosCaptured());
+  }
+
+  async captureRemotePhoto(remoteCapturePromise) {
+    const index = this.state.currentPhotoIndex;
+    this.setStatus("Waiting for phone camera photo...");
+
+    try {
+      const source = await remoteCapturePromise;
+      this.revokePhotoUrl(index);
+      this.state.capturedPhotos[index] = source;
+      this.state.currentPhotoIndex += 1;
+      this.updateThumbnail(index);
+      this.setStatus(this.state.allPhotosCaptured() ? "All photos captured. Ready to continue." : "Phone photo received.");
+      this.onComplete(this.state.allPhotosCaptured());
+    } catch (error) {
+      this.setStatus(error.message || "The phone camera could not capture the photo.");
+    }
   }
 
   createCaptureCanvas() {

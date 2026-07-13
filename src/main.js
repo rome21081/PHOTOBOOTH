@@ -1,5 +1,6 @@
 import { PhotoboothApp } from "./app.js";
 
+const runtimeConfig = window.PHOTOBOOTH_RUNTIME_CONFIG ?? {};
 window.PHOTOBOOTH_CONFIG = window.PHOTOBOOTH_CONFIG ?? {
   cloudinary: {
     cloudName: "dfr7tqzmn",
@@ -8,11 +9,17 @@ window.PHOTOBOOTH_CONFIG = window.PHOTOBOOTH_CONFIG ?? {
     logoPublicId: "",
   },
   app: {
-    publicBaseUrl: "",
+    publicBaseUrl: runtimeConfig.app?.publicBaseUrl ?? "",
   },
   qr: {
     libraryUrl: "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
     size: 280,
+  },
+  webrtc: {
+    stunUrls: runtimeConfig.webrtc?.stunUrls ?? ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
+    turnUrls: runtimeConfig.webrtc?.turnUrls ?? [],
+    turnUsername: runtimeConfig.webrtc?.turnUsername ?? "",
+    turnCredential: runtimeConfig.webrtc?.turnCredential ?? "",
   },
 };
 

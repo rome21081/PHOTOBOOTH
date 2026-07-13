@@ -5,6 +5,8 @@ export class PhotoboothState {
     this.currentDeviceId = null;
     this.currentFacingMode = "user";
     this.availableDevices = [];
+    this.cameraSource = "device";
+    this.remoteCaptureQuality = "high";
     this.selectedLayout = null;
     this.customTemplate = null;
     this.photoSlots = [];

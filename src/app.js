@@ -6,6 +6,7 @@ import { CloudinaryService } from "./services/cloudinaryService.js";
 import { CompositionService } from "./services/CompositionService.js";
 import { ExportService } from "./services/exportService.js";
 import { QRService } from "./services/qrService.js";
+import { RemoteCameraService } from "./services/RemoteCameraService.js";
 import { TemplateService } from "./services/TemplateService.js";
 import { APP_STEPS, FILTERS, FRAME_COLORS, TEXT_COLORS } from "./utils/constants.js";
 import { $, $$, setHtml, showMessage } from "./utils/dom.js";
@@ -29,6 +30,7 @@ export class PhotoboothApp {
     this.composition = new CompositionService(this.state);
     this.cloudinary = new CloudinaryService(window.PHOTOBOOTH_CONFIG?.cloudinary);
     this.qr = new QRService(window.PHOTOBOOTH_CONFIG?.qr);
+    this.remoteCamera = new RemoteCameraService({ qrService: this.qr });
     this.exporter = new ExportService({
       cloudinaryService: this.cloudinary,
       qrService: this.qr,
@@ -36,6 +38,9 @@ export class PhotoboothApp {
     });
     this.capture = new CaptureController(this.state, {
       onComplete: (complete) => this.setNextEnabled("compose", complete),
+      getRemoteCapture: () => this.state.cameraSource === "remote"
+        ? ({ duration }) => this.remoteCamera.capture({ duration, quality: this.state.remoteCaptureQuality })
+        : null,
     });
     this.composeBound = false;
     this.sidebarOpen = false;
@@ -114,6 +119,7 @@ export class PhotoboothApp {
     });
 
     window.addEventListener("beforeunload", () => this.camera.stop());
+    window.addEventListener("beforeunload", () => this.remoteCamera.endSession());
     navigator.mediaDevices?.addEventListener("devicechange", async () => {
       await this.camera.enumerateDevices();
       this.populateCameraSelect();
@@ -153,6 +159,8 @@ export class PhotoboothApp {
     const message = $("#cameraMessage", this.root);
     this.camera.addPreviewTarget($("#cameraPreview", this.root));
     this.camera.addPreviewTarget($("#captureVideo", this.root));
+    this.remoteCamera.addPreviewTarget($("#cameraPreview", this.root));
+    this.remoteCamera.addPreviewTarget($("#captureVideo", this.root));
     const initialized = await this.camera.initialize(message);
 
     if (initialized) {
@@ -194,6 +202,64 @@ export class PhotoboothApp {
         }
       });
     });
+
+    this.bindCameraSourceControls();
+    this.bindRemoteCameraControls();
+  }
+
+  bindCameraSourceControls() {
+    $$("input[name='cameraSource']", this.root).forEach((input) => {
+      input.addEventListener("change", () => {
+        this.state.cameraSource = input.value;
+        this.updateCameraSourceUi();
+      });
+    });
+
+    $("#remoteCaptureQuality", this.root).addEventListener("change", (event) => {
+      this.state.remoteCaptureQuality = event.target.value;
+    });
+
+    this.updateCameraSourceUi();
+  }
+
+  bindRemoteCameraControls() {
+    $("#createPhoneSession", this.root).addEventListener("click", () => this.remoteCamera.createSession());
+    $("#reconnectPhoneSession", this.root).addEventListener("click", () => this.remoteCamera.regenerateSession());
+    $("#disconnectPhoneSession", this.root).addEventListener("click", () => this.remoteCamera.endSession());
+    $("#copyPhoneCameraLink", this.root).addEventListener("click", async () => {
+      const link = $("#phoneCameraLink", this.root).value;
+      if (!link) return;
+      await navigator.clipboard?.writeText(link);
+      $("#remoteCameraDetails", this.root).textContent = "Camera link copied.";
+    });
+
+    this.remoteCamera.on("session", async (details) => {
+      $("#phoneSessionCode", this.root).value = details.sessionCode;
+      $("#phoneCameraLink", this.root).value = details.cameraUrl;
+      $("#remoteCameraDetails", this.root).textContent = "Scan the QR code with the phone camera browser.";
+      await this.remoteCamera.renderQr($("#phoneQrCode", this.root));
+    });
+
+    this.remoteCamera.on("state-change", ({ label, message, deviceName }) => {
+      $("#remoteCameraStatus", this.root).textContent = label;
+      $("#remoteCameraDetails", this.root).textContent = message || (deviceName ? `Connected device: ${deviceName}` : "Waiting for the phone to connect.");
+    });
+  }
+
+  updateCameraSourceUi() {
+    const isRemote = this.state.cameraSource === "remote";
+    $("#deviceCameraPanel", this.root).classList.toggle("hidden", isRemote);
+    $("#remoteCameraPanel", this.root).classList.toggle("hidden", !isRemote);
+
+    if (isRemote) {
+      this.camera.stop();
+      $("#cameraPreview", this.root).srcObject = this.remoteCamera.webRTC?.remoteStream ?? null;
+      $("#captureVideo", this.root).srcObject = this.remoteCamera.webRTC?.remoteStream ?? null;
+    } else {
+      this.camera.startPreferredCamera().catch((error) => {
+        showMessage($("#cameraMessage", this.root), "error", "Camera error", error.message);
+      });
+    }
   }
 
   populateCameraSelect() {
