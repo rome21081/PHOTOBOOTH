@@ -86,10 +86,9 @@ export class ExportService {
     statusContainer.innerHTML = `
       <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-center text-emerald-950">
         <strong class="block font-semibold">QR preview ready</strong>
-        <p class="mt-1 text-sm">Scan the high-contrast QR code to open the responsive preview page.</p>
+        <p class="mt-1 text-sm">Scan this QR code to open the responsive preview website.</p>
         ${isLocal ? '<p class="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">This QR uses a local URL. For phones outside this computer, set PHOTOBOOTH_CONFIG.app.publicBaseUrl to your deployed or network URL.</p>' : ""}
-        <img src="${transformedUrl}" alt="Styled Cloudinary preview" class="mt-4 max-h-64 w-full rounded-md border border-emerald-100 bg-white object-contain" loading="lazy" />
-        <div id="cloudinaryQRCode" class="mt-4 flex justify-center"></div>
+        <div id="cloudinaryQRCode" class="mt-4 flex justify-center rounded-lg bg-white p-4"></div>
         <a class="mt-3 block break-all text-xs font-medium text-emerald-800 underline" href="${shareUrl}" target="_blank" rel="noreferrer">
           Open preview page
         </a>

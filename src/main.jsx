@@ -70,7 +70,6 @@ function BoothApp() {
   const [remoteSession, setRemoteSession] = useState(null);
   const [captureStatus, setCaptureStatus] = useState("");
   const [countdown, setCountdown] = useState(null);
-  const [publishHtml, setPublishHtml] = useState("");
   const cameraPreviewRef = useRef(null);
   const captureVideoRef = useRef(null);
   const qrRef = useRef(null);
@@ -306,7 +305,7 @@ function BoothApp() {
             {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
             {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} />}
             {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
-            {step === 4 && <ExportStep composition={composition} previewRef={exportPreviewRef} exporter={exporter} publishHtml={publishHtml} setPublishHtml={setPublishHtml} />}
+            {step === 4 && <ExportStep composition={composition} previewRef={exportPreviewRef} exporter={exporter} />}
           </main>
         </div>
       </div>
@@ -468,7 +467,7 @@ function ComposeStep({ state, canvasRef, onChange, slotInputRef }) {
   );
 }
 
-function ExportStep({ composition, previewRef, exporter, publishHtml, setPublishHtml }) {
+function ExportStep({ composition, previewRef, exporter }) {
   const exportCanvasRef = useRef(null);
   const statusRef = useRef(null);
 
@@ -489,7 +488,6 @@ function ExportStep({ composition, previewRef, exporter, publishHtml, setPublish
   async function publish() {
     if (!exportCanvasRef.current) return;
     await exporter.publish(exportCanvasRef.current, statusRef.current, {});
-    setPublishHtml(statusRef.current.innerHTML);
   }
 
   function download(format) {
@@ -508,7 +506,11 @@ function ExportStep({ composition, previewRef, exporter, publishHtml, setPublish
           <button className={`${buttonClasses.primary} w-full`} onClick={() => download("png")}>Download PNG</button>
           <button className={`${buttonClasses.primary} w-full`} onClick={() => download("jpeg")}>Download JPEG</button>
           <button className={`${buttonClasses.secondary} w-full`} onClick={() => window.location.reload()}>Start Over</button>
-          <div ref={statusRef} dangerouslySetInnerHTML={{ __html: publishHtml || '<div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">Downloads are ready. Publish to create a hosted QR preview link.</div>' }} />
+          <div ref={statusRef}>
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+              Downloads are ready. Publish to create a hosted QR preview link.
+            </div>
+          </div>
         </aside>
       </div>
     </section>
