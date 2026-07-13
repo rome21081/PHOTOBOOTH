@@ -4,7 +4,7 @@ import { SupabaseSignalingService } from "./SupabaseSignalingService.js";
 
 export function createSignalingService() {
   const config = window.PHOTOBOOTH_CONFIG?.realtime ?? {};
-  const provider = config.provider || (isLocalEnvironment() ? "websocket" : "supabase");
+  const provider = config.provider || "supabase";
 
   if (provider === "supabase") {
     return new SupabaseSignalingService({

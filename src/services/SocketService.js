@@ -44,7 +44,7 @@ export class SocketService extends EventTarget {
     this.dispatch("status", { status: "disconnected" });
     if (!this.openedOnce) {
       this.dispatch("connection-error", {
-        message: "The real-time camera server is not reachable. Run this app with npm start locally, or configure a hosted WebSocket signaling server for production.",
+        message: "The optional local WebSocket signaling server is not reachable. Use Supabase Realtime, or run npm start and confirm ws://localhost:3001 is listening.",
       });
     }
     if (!this.reconnect || this.manuallyClosed) return;

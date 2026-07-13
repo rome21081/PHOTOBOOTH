@@ -16,7 +16,7 @@ Supabase never carries the live video stream or the full-resolution photo.
 
 ## Root Cause Fixed
 
-The old root `server.js` could not be used as a persistent backend on Vercel. Production now uses Supabase Realtime, while the native WebSocket server remains only for local development at:
+The old root `server.js` could not be used as a persistent backend on Vercel. The app now uses Supabase Realtime by default in both local and production builds. The native WebSocket server remains only as an optional local fallback at:
 
 ```text
 dev-server/server.js
@@ -58,12 +58,13 @@ Do not grant access to private database tables. This feature uses Realtime Broad
 
 ## Configuration
 
-`src/config.js` chooses the correct provider:
+`src/config.js` defaults to Supabase Realtime:
 
 ```js
 const isLocalPhotobooth =
   window.location.hostname === "localhost" ||
   window.location.hostname === "127.0.0.1";
+const realtimeProvider = import.meta.env.VITE_REALTIME_PROVIDER || "supabase";
 
 window.PHOTOBOOTH_CONFIG = {
   app: {
@@ -72,12 +73,12 @@ window.PHOTOBOOTH_CONFIG = {
       : "https://photobooth-six-alpha.vercel.app",
   },
   realtime: {
-    provider: isLocalPhotobooth ? "websocket" : "supabase",
-    signalingUrl: isLocalPhotobooth
-      ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`
+    provider: realtimeProvider,
+    signalingUrl: isLocalPhotobooth && realtimeProvider === "websocket"
+      ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.hostname}:3001`
       : "",
-    supabaseUrl: "",
-    supabaseAnonKey: "",
+    supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+    supabaseAnonKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   },
 };
 ```
@@ -117,7 +118,11 @@ On a phone on the same Wi-Fi, use the computer LAN IP:
 http://192.168.x.x:5173/
 ```
 
-Local mode uses the native WebSocket dev server.
+Local mode uses Supabase Realtime by default. To force the old local WebSocket fallback, set:
+
+```text
+VITE_REALTIME_PROVIDER=websocket
+```
 
 ## Production Testing
 
