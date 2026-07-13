@@ -1,6 +1,6 @@
 window.PHOTOBOOTH_CONFIG = {
   app: {
-    publicBaseUrl: "",
+    publicBaseUrl: "https://photobooth-six-alpha.vercel.app",
   },
   realtime: {
     signalingUrl: "",
