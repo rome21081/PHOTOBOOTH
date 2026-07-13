@@ -285,7 +285,7 @@ function BoothApp() {
             {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
             {step === 2 && <CaptureStep state={state} videoRef={captureVideoRef} countdown={countdown} captureStatus={captureStatus} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} />}
             {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
-            {step === 4 && <ExportStep canvasRef={compositionRef} previewRef={exportPreviewRef} exporter={exporter} publishHtml={publishHtml} setPublishHtml={setPublishHtml} />}
+            {step === 4 && <ExportStep composition={composition} previewRef={exportPreviewRef} exporter={exporter} publishHtml={publishHtml} setPublishHtml={setPublishHtml} />}
           </main>
         </div>
       </div>
@@ -447,21 +447,45 @@ function ComposeStep({ state, canvasRef, onChange, slotInputRef }) {
   );
 }
 
-function ExportStep({ canvasRef, previewRef, exporter, publishHtml, setPublishHtml }) {
+function ExportStep({ composition, previewRef, exporter, publishHtml, setPublishHtml }) {
+  const exportCanvasRef = useRef(null);
   const statusRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    async function renderExportCanvas() {
+      if (!exportCanvasRef.current || !previewRef.current) return;
+      await composition.render(exportCanvasRef.current);
+      if (!active) return;
+      exporter.preparePreview(exportCanvasRef.current, previewRef.current);
+    }
+    renderExportCanvas();
+    return () => {
+      active = false;
+    };
+  }, [composition, exporter, previewRef]);
+
   async function publish() {
-    await exporter.publish(canvasRef.current, statusRef.current, {});
+    if (!exportCanvasRef.current) return;
+    await exporter.publish(exportCanvasRef.current, statusRef.current, {});
     setPublishHtml(statusRef.current.innerHTML);
   }
+
+  function download(format) {
+    if (!exportCanvasRef.current) return;
+    exporter.download(exportCanvasRef.current, format);
+  }
+
   return (
     <section className="space-y-6">
       <Header eyebrow="Step 5" title="Save Your Creation" copy="Download the final image or publish it to Cloudinary and generate a QR code." />
+      <canvas ref={exportCanvasRef} className="hidden" aria-hidden="true" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="rounded-lg border border-slate-200 bg-slate-100 p-4"><img ref={previewRef} className="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" /></div>
         <aside className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-5">
           <button className={`${buttonClasses.primary} w-full`} onClick={publish}>Publish & Generate QR</button>
-          <button className={`${buttonClasses.primary} w-full`} onClick={() => exporter.download(canvasRef.current, "png")}>Download PNG</button>
-          <button className={`${buttonClasses.primary} w-full`} onClick={() => exporter.download(canvasRef.current, "jpeg")}>Download JPEG</button>
+          <button className={`${buttonClasses.primary} w-full`} onClick={() => download("png")}>Download PNG</button>
+          <button className={`${buttonClasses.primary} w-full`} onClick={() => download("jpeg")}>Download JPEG</button>
           <button className={`${buttonClasses.secondary} w-full`} onClick={() => window.location.reload()}>Start Over</button>
           <div ref={statusRef} dangerouslySetInnerHTML={{ __html: publishHtml || '<div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">Downloads are ready. Publish to create a hosted QR preview link.</div>' }} />
         </aside>
