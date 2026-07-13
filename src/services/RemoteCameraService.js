@@ -85,7 +85,10 @@ export class RemoteCameraService extends EventTarget {
   addPreviewTarget(video) {
     if (!video) return;
     this.previewTargets.add(video);
-    if (this.webRTC?.remoteStream) video.srcObject = this.webRTC.remoteStream;
+    if (this.webRTC?.remoteStream) {
+      video.srcObject = this.webRTC.remoteStream;
+      video.play?.().catch(() => {});
+    }
   }
 
   ensureReceiver() {
@@ -94,6 +97,7 @@ export class RemoteCameraService extends EventTarget {
     this.webRTC.on("remote-stream", ({ stream }) => {
       this.previewTargets.forEach((video) => {
         video.srcObject = stream;
+        video.play?.().catch(() => {});
       });
       this.setState("ready");
     });

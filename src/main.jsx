@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./config.js";
 import { LAYOUTS, APP_STEPS, FILTERS, FRAME_COLORS, TEXT_COLORS } from "./utils/constants.js";
@@ -89,10 +89,31 @@ function BoothApp() {
 
   const rerender = () => forceRender((value) => value + 1);
   const state = stateRef.current;
+  const attachVideoStream = useCallback((video, stream) => {
+    if (!video || !stream) return;
+    if (video.srcObject !== stream) video.srcObject = stream;
+    video.play?.().catch(() => {});
+  }, []);
+  const setCameraPreviewElement = useCallback((video) => {
+    cameraPreviewRef.current = video;
+    if (!video) return;
+    if (cameraSource === "device") {
+      attachVideoStream(video, state.stream);
+    } else {
+      remoteCamera.addPreviewTarget(video);
+    }
+  }, [attachVideoStream, cameraSource, remoteCamera, state]);
+  const setCaptureVideoElement = useCallback((video) => {
+    captureVideoRef.current = video;
+    if (!video) return;
+    if (cameraSource === "device") {
+      attachVideoStream(video, state.stream);
+    } else {
+      remoteCamera.addPreviewTarget(video);
+    }
+  }, [attachVideoStream, cameraSource, remoteCamera, state]);
 
   useEffect(() => {
-    remoteCamera.addPreviewTarget(cameraPreviewRef.current);
-    remoteCamera.addPreviewTarget(captureVideoRef.current);
     remoteCamera.on("session", async (details) => {
       setRemoteSession(details);
       setRemoteStatus({ label: "Waiting for phone", message: "Scan the QR code with the phone camera browser." });
@@ -135,8 +156,8 @@ function BoothApp() {
         audio: false,
       });
       state.stream = stream;
-      cameraPreviewRef.current && (cameraPreviewRef.current.srcObject = stream);
-      captureVideoRef.current && (captureVideoRef.current.srcObject = stream);
+      attachVideoStream(cameraPreviewRef.current, stream);
+      attachVideoStream(captureVideoRef.current, stream);
       const list = await navigator.mediaDevices.enumerateDevices();
       const cameras = list.filter((device) => device.kind === "videoinput");
       setDevices(cameras);
@@ -281,9 +302,9 @@ function BoothApp() {
             </div>
           </header>
           <main className="rounded-lg border border-white/60 bg-white/95 p-4 shadow-panel backdrop-blur-xl sm:p-6 lg:p-8">
-            {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, cameraPreviewRef, rerender }} />}
+            {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }} />}
             {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
-            {step === 2 && <CaptureStep state={state} videoRef={captureVideoRef} countdown={countdown} captureStatus={captureStatus} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} />}
+            {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} />}
             {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
             {step === 4 && <ExportStep composition={composition} previewRef={exportPreviewRef} exporter={exporter} publishHtml={publishHtml} setPublishHtml={setPublishHtml} />}
           </main>
@@ -293,7 +314,7 @@ function BoothApp() {
   );
 }
 
-function CameraStep({ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, cameraPreviewRef, rerender }) {
+function CameraStep({ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }) {
   return (
     <section className="space-y-6">
       <Header eyebrow="Step 1" title="Select Your Camera" copy="Choose the camera source and confirm your framing before moving into layout selection." />
@@ -309,7 +330,7 @@ function CameraStep({ message, devices, state, cameraSource, setCameraSource, st
         </div>
       </div>
       <div className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
-        <video ref={cameraPreviewRef} className="aspect-video w-full object-cover" autoPlay playsInline muted />
+        <video ref={setCameraPreviewElement} className="aspect-video w-full object-cover" autoPlay playsInline muted />
       </div>
       {cameraSource === "device" ? (
         <div className="mx-auto grid max-w-5xl gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[1fr_auto]">
@@ -382,14 +403,14 @@ function LayoutStep({ state, onSelect, onUpload, templateInputRef }) {
   );
 }
 
-function CaptureStep({ state, videoRef, countdown, captureStatus, onCapture, onAuto, onRetake }) {
+function CaptureStep({ state, setCaptureVideoElement, countdown, captureStatus, onCapture, onAuto, onRetake }) {
   const [timer, setTimer] = useState(3000);
   return (
     <section className="space-y-6">
       <Header eyebrow="Step 3" title="Capture Your Photos" copy="Use the shutter for one-by-one capture or start auto capture with a comfortable timer." />
       <div className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
         <div className="relative">
-          <video ref={videoRef} className="aspect-video w-full object-cover" autoPlay playsInline muted />
+          <video ref={setCaptureVideoElement} className="aspect-video w-full object-cover" autoPlay playsInline muted />
           {countdown && <div className="absolute inset-0 grid place-items-center bg-slate-950/70"><span className="font-display text-8xl font-bold text-white">{countdown}</span></div>}
         </div>
       </div>
