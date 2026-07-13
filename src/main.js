@@ -1,25 +1,29 @@
 import { PhotoboothApp } from "./app.js";
 
 const runtimeConfig = window.PHOTOBOOTH_RUNTIME_CONFIG ?? {};
-window.PHOTOBOOTH_CONFIG = window.PHOTOBOOTH_CONFIG ?? {
+const userConfig = window.PHOTOBOOTH_CONFIG ?? {};
+window.PHOTOBOOTH_CONFIG = {
   cloudinary: {
-    cloudName: "dfr7tqzmn",
-    uploadPreset: "Photobooth",
-    folder: "photobooth",
-    logoPublicId: "",
+    cloudName: userConfig.cloudinary?.cloudName ?? "dfr7tqzmn",
+    uploadPreset: userConfig.cloudinary?.uploadPreset ?? "Photobooth",
+    folder: userConfig.cloudinary?.folder ?? "photobooth",
+    logoPublicId: userConfig.cloudinary?.logoPublicId ?? "",
   },
   app: {
-    publicBaseUrl: runtimeConfig.app?.publicBaseUrl ?? "",
+    publicBaseUrl: userConfig.app?.publicBaseUrl ?? runtimeConfig.app?.publicBaseUrl ?? "",
   },
   qr: {
-    libraryUrl: "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
-    size: 280,
+    libraryUrl: userConfig.qr?.libraryUrl ?? "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+    size: userConfig.qr?.size ?? 280,
+  },
+  realtime: {
+    signalingUrl: userConfig.realtime?.signalingUrl ?? runtimeConfig.realtime?.signalingUrl ?? "",
   },
   webrtc: {
-    stunUrls: runtimeConfig.webrtc?.stunUrls ?? ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
-    turnUrls: runtimeConfig.webrtc?.turnUrls ?? [],
-    turnUsername: runtimeConfig.webrtc?.turnUsername ?? "",
-    turnCredential: runtimeConfig.webrtc?.turnCredential ?? "",
+    stunUrls: userConfig.webrtc?.stunUrls ?? runtimeConfig.webrtc?.stunUrls ?? ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
+    turnUrls: userConfig.webrtc?.turnUrls ?? runtimeConfig.webrtc?.turnUrls ?? [],
+    turnUsername: userConfig.webrtc?.turnUsername ?? runtimeConfig.webrtc?.turnUsername ?? "",
+    turnCredential: userConfig.webrtc?.turnCredential ?? runtimeConfig.webrtc?.turnCredential ?? "",
   },
 };
 

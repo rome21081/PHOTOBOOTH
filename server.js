@@ -288,6 +288,9 @@ function serveHtml(response, filePath, headInjection = "", config = {}) {
       app: {
         publicBaseUrl: process.env.PUBLIC_BASE_URL || "",
       },
+      realtime: {
+        signalingUrl: process.env.PUBLIC_SIGNALING_URL || "",
+      },
       webrtc: {
         stunUrls: splitEnv(process.env.STUN_URLS, ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]),
         turnUrls: splitEnv(process.env.TURN_URLS),

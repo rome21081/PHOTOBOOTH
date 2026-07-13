@@ -30,6 +30,47 @@ http://192.168.1.20:5173/src/index.html
 
 Camera access from phones usually requires HTTPS unless the browser treats the host as local. Use HTTPS for production or internet testing.
 
+## Why Vercel Alone Does Not Create QR Sessions
+
+The phone camera feature needs a long-running WebSocket server for:
+
+- session creation
+- QR/session code pairing
+- WebRTC signaling
+- capture commands
+- phone disconnect/reconnect events
+
+Vercel static hosting and serverless functions do not run this `server.js` WebSocket process continuously. If the frontend is hosted on Vercel without a separate WebSocket host, the booth will show reconnecting/disconnected and no QR code will be created.
+
+Use one of these setups:
+
+1. Run everything from this Node server:
+
+```bash
+npm start
+```
+
+Then open the app from the same server, not Vercel:
+
+```text
+http://localhost:5173/src/index.html
+```
+
+2. Keep the frontend on Vercel, but deploy `server.js` to a WebSocket-capable Node host such as Render, Railway, Fly.io, or a VPS. Then edit `src/config.js`:
+
+```js
+window.PHOTOBOOTH_CONFIG = {
+  app: {
+    publicBaseUrl: "https://your-vercel-app.vercel.app",
+  },
+  realtime: {
+    signalingUrl: "wss://your-node-signaling-server.example",
+  },
+};
+```
+
+After redeploying the frontend, the Vercel page will create sessions through that external signaling server.
+
 ## Environment
 
 Copy `.env.example` values into your deployment environment as needed.

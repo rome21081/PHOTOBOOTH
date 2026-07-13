@@ -6,15 +6,18 @@ export class SocketService extends EventTarget {
     this.reconnectTimer = null;
     this.manuallyClosed = false;
     this.lastJoin = null;
+    this.openedOnce = false;
+    this.pendingMessages = [];
   }
 
   connect() {
     if (this.socket && [WebSocket.OPEN, WebSocket.CONNECTING].includes(this.socket.readyState)) return;
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    this.socket = new WebSocket(`${protocol}//${window.location.host}`);
+    this.socket = new WebSocket(getSignalingUrl());
     this.socket.addEventListener("open", () => {
+      this.openedOnce = true;
       this.dispatch("status", { status: "connected" });
+      this.flushPendingMessages();
       if (this.lastJoin) this.send("join-session", this.lastJoin);
     });
     this.socket.addEventListener("message", (event) => this.handleMessage(event));
@@ -38,6 +41,11 @@ export class SocketService extends EventTarget {
 
   handleClose() {
     this.dispatch("status", { status: "disconnected" });
+    if (!this.openedOnce) {
+      this.dispatch("connection-error", {
+        message: "The real-time camera server is not reachable. Run this app with npm start locally, or configure a hosted WebSocket signaling server for production.",
+      });
+    }
     if (!this.reconnect || this.manuallyClosed) return;
 
     window.clearTimeout(this.reconnectTimer);
@@ -60,11 +68,17 @@ export class SocketService extends EventTarget {
 
   send(type, payload = {}) {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      window.setTimeout(() => this.send(type, payload), 250);
+      this.pendingMessages.push({ type, payload });
+      this.connect();
       return;
     }
 
     this.socket.send(JSON.stringify({ type, payload }));
+  }
+
+  flushPendingMessages() {
+    const messages = this.pendingMessages.splice(0);
+    messages.forEach(({ type, payload }) => this.send(type, payload));
   }
 
   close() {
@@ -80,4 +94,14 @@ export class SocketService extends EventTarget {
   dispatch(type, detail) {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
+}
+
+function getSignalingUrl() {
+  const configured = window.PHOTOBOOTH_CONFIG?.realtime?.signalingUrl
+    || window.PHOTOBOOTH_RUNTIME_CONFIG?.realtime?.signalingUrl;
+
+  if (configured) return configured;
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}`;
 }

@@ -3,12 +3,16 @@ import { WebRTCService } from "./services/WebRTCService.js";
 import { sleep } from "./utils/dom.js";
 
 const runtimeConfig = window.PHOTOBOOTH_RUNTIME_CONFIG ?? {};
-window.PHOTOBOOTH_CONFIG = window.PHOTOBOOTH_CONFIG ?? {
+const userConfig = window.PHOTOBOOTH_CONFIG ?? {};
+window.PHOTOBOOTH_CONFIG = {
+  realtime: {
+    signalingUrl: userConfig.realtime?.signalingUrl ?? runtimeConfig.realtime?.signalingUrl ?? "",
+  },
   webrtc: {
-    stunUrls: runtimeConfig.webrtc?.stunUrls ?? ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
-    turnUrls: runtimeConfig.webrtc?.turnUrls ?? [],
-    turnUsername: runtimeConfig.webrtc?.turnUsername ?? "",
-    turnCredential: runtimeConfig.webrtc?.turnCredential ?? "",
+    stunUrls: userConfig.webrtc?.stunUrls ?? runtimeConfig.webrtc?.stunUrls ?? ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
+    turnUrls: userConfig.webrtc?.turnUrls ?? runtimeConfig.webrtc?.turnUrls ?? [],
+    turnUsername: userConfig.webrtc?.turnUsername ?? runtimeConfig.webrtc?.turnUsername ?? "",
+    turnCredential: userConfig.webrtc?.turnCredential ?? runtimeConfig.webrtc?.turnCredential ?? "",
   },
 };
 
