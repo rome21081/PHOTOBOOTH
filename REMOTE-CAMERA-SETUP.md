@@ -1,99 +1,155 @@
 # Two-Device Phone Camera Setup
 
-This photobooth now supports:
+The photobooth frontend stays on Vercel:
 
-- `/booth/:sessionCode` for the main booth interface
-- `/camera/:sessionCode` for the phone camera page
-- WebSocket session pairing and WebRTC live preview
-- high-quality local phone capture sent back to the existing layout/export workflow
+```text
+https://photobooth-six-alpha.vercel.app
+```
 
-## Local Run
+Production signaling now uses Supabase Realtime:
+
+- Broadcast: WebRTC offer, answer, ICE candidates, countdown commands, capture commands, and status
+- Presence: booth/camera join and leave tracking
+- WebRTC: peer-to-peer live video and final photo transfer through the existing data-channel chunking
+
+Supabase never carries the live video stream or the full-resolution photo.
+
+## Root Cause Fixed
+
+The old root `server.js` could not be used as a persistent backend on Vercel. Production now uses Supabase Realtime, while the native WebSocket server remains only for local development at:
+
+```text
+dev-server/server.js
+```
+
+## Supabase Setup
+
+1. Create a Supabase project.
+2. Copy your project URL.
+3. Copy the project anon/public key. Do not use the service-role key.
+4. In Vercel, add:
+
+```text
+VITE_SUPABASE_URL=https://esqzkjryddshehkkhtll.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_gj1nUE_qtvBUPo74XKtUaw_oJN7eOAI
+```
+
+5. Redeploy the Vercel project.
+
+The app reads those public values through:
+
+```text
+/api/runtime-config
+```
+
+Only the Supabase URL and anon key are exposed to the browser.
+
+## Realtime Authorization
+
+For the simplest setup, enable public Broadcast and Presence on your Supabase Realtime project for anonymous clients.
+
+For stricter setups using Realtime Authorization/RLS, allow the anon role to use Broadcast and Presence on channels matching:
+
+```text
+photobooth:*
+```
+
+Do not grant access to private database tables. This feature uses Realtime Broadcast and Presence only.
+
+## Configuration
+
+`src/config.js` chooses the correct provider:
+
+```js
+const isLocalPhotobooth =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
+
+window.PHOTOBOOTH_CONFIG = {
+  app: {
+    publicBaseUrl: isLocalPhotobooth
+      ? window.location.origin
+      : "https://photobooth-six-alpha.vercel.app",
+  },
+  realtime: {
+    provider: isLocalPhotobooth ? "websocket" : "supabase",
+    signalingUrl: isLocalPhotobooth
+      ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`
+      : "",
+    supabaseUrl: "",
+    supabaseAnonKey: "",
+  },
+};
+```
+
+In production, `supabaseUrl` and `supabaseAnonKey` are loaded from Vercel environment variables through `/api/runtime-config`.
+
+## QR URL
+
+Production camera QR links use:
+
+```text
+https://photobooth-six-alpha.vercel.app/camera/{SESSION_CODE}?token={TOKEN}
+```
+
+They must not contain:
+
+- `localhost`
+- `127.0.0.1`
+- `/src/index.html`
+
+## Local Development
 
 ```bash
 npm install
 npm start
 ```
 
-Open the booth at:
+Open:
 
 ```text
-http://localhost:5173/src/index.html
+http://localhost:5173/
 ```
 
-Choose `Connected Phone Camera`, click `Connect Phone Camera`, then scan the QR code with the phone.
-
-For a second device on the same Wi-Fi, use the computer's LAN IP instead of `localhost`, for example:
+On a phone on the same Wi-Fi, use the computer LAN IP:
 
 ```text
-http://192.168.1.20:5173/src/index.html
+http://192.168.x.x:5173/
 ```
 
-Camera access from phones usually requires HTTPS unless the browser treats the host as local. Use HTTPS for production or internet testing.
+Local mode uses the native WebSocket dev server.
 
-## Why Vercel Alone Does Not Create QR Sessions
+## Production Testing
 
-The phone camera feature needs a long-running WebSocket server for:
+After adding the Supabase variables and redeploying:
 
-- session creation
-- QR/session code pairing
-- WebRTC signaling
-- capture commands
-- phone disconnect/reconnect events
+1. Open `https://photobooth-six-alpha.vercel.app`.
+2. Select `Connected Phone Camera`.
+3. Click `Connect Phone Camera`.
+4. Scan the QR code with the phone.
+5. Allow camera permission.
+6. Confirm booth presence detects the phone.
+7. Confirm WebRTC offer, answer, and ICE candidates exchange through Supabase Broadcast.
+8. Confirm live preview appears.
+9. Capture a photo.
+10. Confirm final photo arrives through the WebRTC data channel and enters the existing photobooth workflow.
 
-Vercel static hosting and serverless functions do not run this `server.js` WebSocket process continuously. If the frontend is hosted on Vercel without a separate WebSocket host, the booth will show reconnecting/disconnected and no QR code will be created.
+## Required Real-Device Matrix
 
-Use one of these setups:
+- Windows laptop as booth and Android phone as camera
+- Same Wi-Fi
+- Laptop connected to phone hotspot
+- Different networks
+- Phone refresh
+- Booth refresh
+- Temporary connection loss
+- Front/rear phone camera switching
+- Countdown and remote capture
+- Retake
+- Final processing, download, and print
 
-1. Run everything from this Node server:
+## Limitations
 
-```bash
-npm start
-```
-
-Then open the app from the same server, not Vercel:
-
-```text
-http://localhost:5173/src/index.html
-```
-
-2. Keep the frontend on Vercel, but deploy `server.js` to a WebSocket-capable Node host such as Render, Railway, Fly.io, or a VPS. Then edit `src/config.js`:
-
-```js
-window.PHOTOBOOTH_CONFIG = {
-  app: {
-    publicBaseUrl: "https://your-vercel-app.vercel.app",
-  },
-  realtime: {
-    signalingUrl: "wss://your-node-signaling-server.example",
-  },
-};
-```
-
-After redeploying the frontend, the Vercel page will create sessions through that external signaling server.
-
-## Environment
-
-Copy `.env.example` values into your deployment environment as needed.
-
-- `PORT`: server port
-- `PUBLIC_BASE_URL`: public HTTPS origin used for QR links
-- `STUN_URLS`: comma-separated STUN URLs
-- `TURN_URLS`: comma-separated TURN URLs for restricted networks
-- `TURN_USERNAME` and `TURN_CREDENTIAL`: TURN credentials
-- `SESSION_TTL_MS`: unused session expiration window
-- `MAX_REMOTE_IMAGE_BYTES`: final image upload size limit
-
-The server injects WebRTC settings into both the booth and phone pages without exposing private server-only values.
-
-## Test Checklist
-
-- Device Camera still previews and captures.
-- Connected Phone Camera creates a QR session.
-- A phone can join only with the generated tokenized URL.
-- Booth shows `Camera connected` and receives the live preview.
-- Countdown appears on both devices.
-- Final capture uses the phone image, not a booth video screenshot.
-- Retake and four-photo sessions still work.
-- Refreshing the phone reconnects to the same session.
-- Disconnecting the phone updates the booth status.
-- Switching back to Device Camera preserves captured photos.
+- Production requires a Supabase project.
+- TURN servers are still recommended for difficult NAT/firewall networks.
+- Full confirmation of camera/WebRTC behavior requires physical devices after Vercel redeploy.

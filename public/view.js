@@ -31,7 +31,6 @@ function applyTheme(selectedTheme) {
     dark: "min-h-screen bg-slate-950/78 px-4 py-6 backdrop-blur-sm",
     event: "min-h-screen bg-rose-950/55 px-4 py-6 backdrop-blur-sm",
   };
-
   pageShell.className = themes[selectedTheme] || themes.light;
 }
 

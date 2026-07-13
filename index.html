@@ -3,15 +3,49 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="refresh" content="0; url=src/index.html" />
-    <title>LOVE ENCOUNTER 2026 Photobooth Studio</title>
+    <meta
+      name="description"
+      content="AYA 2026 web photobooth with local camera, connected phone camera, layouts, downloads, printing, and QR delivery."
+    />
+    <title>ANNUAL YOUTH ASSEMBLY 2026 Photobooth Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      window.tailwind = window.tailwind || {};
+      window.tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              display: ["Comfortaa", "cursive"],
+              sans: ["Inter", "system-ui", "sans-serif"],
+            },
+            colors: {
+              brand: {
+                ink: "#111827",
+                rose: "#be123c",
+                wine: "#881337",
+                sky: "#0369a1",
+                gold: "#fbbf24",
+              },
+            },
+            boxShadow: {
+              studio: "0 18px 50px rgba(15, 23, 42, 0.08)",
+              panel: "0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.06)",
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
   </head>
-  <body>
-    <main>
-      <p>
-        Opening the photobooth application.
-        <a href="src/index.html">Continue to the app</a>.
-      </p>
-    </main>
+  <body class="min-h-screen bg-slate-950 bg-[url('/bg.png')] bg-cover bg-center bg-scroll text-slate-950 antialiased md:bg-fixed">
+    <div class="min-h-screen bg-slate-950/55 backdrop-blur-[2px]">
+      <div id="root"></div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

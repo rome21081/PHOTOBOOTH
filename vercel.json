@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/camera/:sessionCode",
-      "destination": "/src/phone-camera.html"
+      "destination": "/index.html"
     },
     {
       "source": "/booth/:sessionCode",
-      "destination": "/src/index.html"
+      "destination": "/index.html"
     }
   ]
 }

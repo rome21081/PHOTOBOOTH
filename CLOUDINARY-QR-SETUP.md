@@ -4,7 +4,7 @@ The frontend stores the original photobooth image in Cloudinary, builds a transf
 
 ## Configuration
 
-Create an unsigned upload preset in Cloudinary, then configure the app before `src/main.js` loads in `src/index.html` or edit the defaults in `src/main.js`:
+Create an unsigned upload preset in Cloudinary, then configure the app before `src/main.jsx` loads from the Vite root `index.html` or edit the defaults in `src/main.jsx`:
 
 ```html
 <script>

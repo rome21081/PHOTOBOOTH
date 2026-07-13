@@ -1,4 +1,4 @@
-import { SocketService } from "./SocketService.js";
+import { createSignalingService } from "./SignalingService.js";
 import { WebRTCService } from "./WebRTCService.js";
 
 export const REMOTE_CAMERA_STATES = {
@@ -17,11 +17,12 @@ export class RemoteCameraService extends EventTarget {
   constructor({ qrService }) {
     super();
     this.qrService = qrService;
-    this.socket = new SocketService();
+    this.socket = createSignalingService();
     this.webRTC = null;
     this.session = null;
     this.pendingCapture = null;
     this.previewTargets = new Set();
+    this.photoTransfers = new Map();
     this.state = "idle";
     this.deviceName = "";
     this.bindSocket();
@@ -30,7 +31,7 @@ export class RemoteCameraService extends EventTarget {
   bindSocket() {
     this.socket.on("session-created", async (session) => {
       this.session = session;
-      this.socket.joinSession({ role: "booth", sessionCode: session.sessionCode });
+      this.socket.joinSession({ role: "booth", sessionCode: session.sessionCode, cameraToken: session.cameraToken });
       this.setState("idle");
       this.dispatch("session", this.getSessionDetails());
     });
@@ -58,7 +59,7 @@ export class RemoteCameraService extends EventTarget {
 
     this.socket.on("photo-received", (payload) => {
       this.setState("received");
-      if (this.pendingCapture?.requestId === payload.requestId) {
+      if (payload.dataUrl && this.pendingCapture?.requestId === payload.requestId) {
         this.pendingCapture.resolve(payload.dataUrl);
         this.pendingCapture = null;
       }
@@ -100,6 +101,52 @@ export class RemoteCameraService extends EventTarget {
       if (state === "failed" || state === "disconnected") this.setState("reconnecting");
       if (state === "connected") this.setState("ready");
     });
+    this.webRTC.on("data-message", ({ message }) => this.handlePhotoTransferMessage(message));
+  }
+
+  handlePhotoTransferMessage(message) {
+    if (!message?.type || !message.requestId) return;
+
+    if (message.type === "photo-meta") {
+      this.photoTransfers.set(message.requestId, {
+        chunks: Array(message.totalChunks).fill(""),
+        received: 0,
+        totalChunks: message.totalChunks,
+        mimeType: message.mimeType,
+        size: message.size,
+      });
+      this.setState("uploading");
+      return;
+    }
+
+    if (message.type === "photo-chunk") {
+      const transfer = this.photoTransfers.get(message.requestId);
+      if (!transfer || transfer.chunks[message.index]) return;
+      transfer.chunks[message.index] = message.chunk;
+      transfer.received += 1;
+      this.dispatch("photo-upload-progress", {
+        requestId: message.requestId,
+        progress: Math.round((transfer.received / transfer.totalChunks) * 100),
+      });
+      return;
+    }
+
+    if (message.type === "photo-complete") {
+      const transfer = this.photoTransfers.get(message.requestId);
+      if (!transfer || transfer.received !== transfer.totalChunks) {
+        this.socket.send("capture-error", { requestId: message.requestId, message: "Photo transfer was incomplete." });
+        return;
+      }
+      const dataUrl = transfer.chunks.join("");
+      this.photoTransfers.delete(message.requestId);
+      this.socket.send("photo-received", { requestId: message.requestId, mimeType: transfer.mimeType, size: transfer.size });
+      this.setState("received");
+      if (this.pendingCapture?.requestId === message.requestId) {
+        this.pendingCapture.resolve(dataUrl);
+        this.pendingCapture = null;
+      }
+      this.dispatch("photo-received", { requestId: message.requestId, dataUrl, mimeType: transfer.mimeType, size: transfer.size });
+    }
   }
 
   async renderQr(container) {

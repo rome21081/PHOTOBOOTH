@@ -7,6 +7,8 @@ export class WebRTCService extends EventTarget {
     this.iceServers = iceServers;
     this.peer = null;
     this.remoteStream = new MediaStream();
+    this.dataChannel = null;
+    this.dataChannelReady = null;
     this.bindSocket();
   }
 
@@ -56,9 +58,14 @@ export class WebRTCService extends EventTarget {
       event.streams[0]?.getTracks().forEach((track) => this.remoteStream.addTrack(track));
       this.dispatch("remote-stream", { stream: this.remoteStream });
     };
+    this.peer.ondatachannel = (event) => this.configureDataChannel(event.channel);
 
     if (this.stream) {
       this.stream.getTracks().forEach((track) => this.peer.addTrack(track, this.stream));
+    }
+
+    if (this.role === "camera") {
+      this.configureDataChannel(this.peer.createDataChannel("photo-transfer", { ordered: true }));
     }
 
     return this.peer;
@@ -78,8 +85,36 @@ export class WebRTCService extends EventTarget {
   }
 
   close() {
+    this.dataChannel?.close();
     this.peer?.close();
+    this.dataChannel = null;
     this.peer = null;
+  }
+
+  configureDataChannel(channel) {
+    this.dataChannel = channel;
+    this.dataChannelReady = new Promise((resolve, reject) => {
+      if (channel.readyState === "open") resolve();
+      channel.onopen = () => {
+        this.dispatch("data-channel-state", { state: "open" });
+        resolve();
+      };
+      channel.onerror = () => reject(new Error("Photo transfer channel failed."));
+    });
+    channel.onclose = () => this.dispatch("data-channel-state", { state: "closed" });
+    channel.onmessage = (event) => {
+      try {
+        this.dispatch("data-message", { message: JSON.parse(event.data) });
+      } catch {
+        this.dispatch("data-message", { message: { type: "invalid-data-message" } });
+      }
+    };
+  }
+
+  async sendDataMessage(message) {
+    if (!this.dataChannel) throw new Error("Photo transfer channel is not available yet.");
+    await this.dataChannelReady;
+    this.dataChannel.send(JSON.stringify(message));
   }
 
   on(type, listener) {

@@ -4,7 +4,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { WebSocket, WebSocketServer } from "ws";
 
-const PORT = Number(process.env.PORT || 5173);
+const PORT = Number(process.env.PORT || 3001);
 const ROOT = resolve(".");
 const SRC = join(ROOT, "src");
 const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MS || 30 * 60 * 1000);
@@ -27,21 +27,17 @@ const server = createServer((request, response) => {
   const url = new URL(request.url, `http://${request.headers.host}`);
 
   if (url.pathname === "/") {
-    return redirect(response, "/src/index.html");
+    return text(response, "Photobooth signaling server is running. Open http://localhost:5173/ for the React app.");
   }
 
   const boothMatch = url.pathname.match(/^\/booth\/([A-Z0-9-]{6,32})$/i);
   if (boothMatch) {
-    return serveHtml(response, join(SRC, "index.html"), `<base href="/src/">`, {
-      sessionCode: boothMatch[1].toUpperCase(),
-    });
+    return redirect(response, `http://localhost:5173/booth/${boothMatch[1].toUpperCase()}`);
   }
 
   const cameraMatch = url.pathname.match(/^\/camera\/([A-Z0-9-]{6,32})$/i);
   if (cameraMatch) {
-    return serveHtml(response, join(SRC, "phone-camera.html"), `<base href="/src/">`, {
-      sessionCode: cameraMatch[1].toUpperCase(),
-    });
+    return redirect(response, `http://localhost:5173/camera/${cameraMatch[1].toUpperCase()}${url.search}`);
   }
 
   return serveStatic(url.pathname, response);
@@ -212,6 +208,10 @@ function validatePhotoPayload(payload) {
   const dataUrl = String(payload.dataUrl || "");
   const size = Number(payload.size || 0);
   if (!["image/jpeg", "image/webp"].includes(mimeType)) throw new Error("Unsupported image format.");
+  if (!dataUrl) {
+    if (size > MAX_IMAGE_BYTES) throw new Error("Captured image is too large.");
+    return;
+  }
   if (!dataUrl.startsWith(`data:${mimeType};base64,`)) throw new Error("Invalid image payload.");
   if (size > MAX_IMAGE_BYTES || dataUrl.length > MAX_IMAGE_BYTES * 1.45) throw new Error("Captured image is too large.");
 }
@@ -277,6 +277,11 @@ function redirect(response, location) {
   response.end();
 }
 
+function text(response, body) {
+  response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  response.end(body);
+}
+
 function serveHtml(response, filePath, headInjection = "", config = {}) {
   const text = createReadStream(filePath, { encoding: "utf8" });
   let html = "";
@@ -289,7 +294,10 @@ function serveHtml(response, filePath, headInjection = "", config = {}) {
         publicBaseUrl: process.env.PUBLIC_BASE_URL || "",
       },
       realtime: {
-        signalingUrl: process.env.PUBLIC_SIGNALING_URL || "",
+        provider: "websocket",
+        signalingUrl: "",
+        supabaseUrl: "",
+        supabaseAnonKey: "",
       },
       webrtc: {
         stunUrls: splitEnv(process.env.STUN_URLS, ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]),

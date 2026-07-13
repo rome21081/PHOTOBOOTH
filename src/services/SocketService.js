@@ -1,7 +1,8 @@
 export class SocketService extends EventTarget {
-  constructor({ reconnect = true } = {}) {
+  constructor({ reconnect = true, signalingUrl = "" } = {}) {
     super();
     this.reconnect = reconnect;
+    this.signalingUrl = signalingUrl;
     this.socket = null;
     this.reconnectTimer = null;
     this.manuallyClosed = false;
@@ -13,7 +14,7 @@ export class SocketService extends EventTarget {
   connect() {
     if (this.socket && [WebSocket.OPEN, WebSocket.CONNECTING].includes(this.socket.readyState)) return;
 
-    this.socket = new WebSocket(getSignalingUrl());
+    this.socket = new WebSocket(getSignalingUrl(this.signalingUrl));
     this.socket.addEventListener("open", () => {
       this.openedOnce = true;
       this.dispatch("status", { status: "connected" });
@@ -96,8 +97,9 @@ export class SocketService extends EventTarget {
   }
 }
 
-function getSignalingUrl() {
-  const configured = window.PHOTOBOOTH_CONFIG?.realtime?.signalingUrl
+function getSignalingUrl(overrideUrl = "") {
+  const configured = overrideUrl
+    || window.PHOTOBOOTH_CONFIG?.realtime?.signalingUrl
     || window.PHOTOBOOTH_RUNTIME_CONFIG?.realtime?.signalingUrl;
 
   if (configured) return configured;
