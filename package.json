@@ -8,6 +8,9 @@
     "start": "node scripts/dev.js",
     "signaling": "node dev-server/server.js",
     "build": "vite build",
+    "build:desktop": "vite build --mode desktop",
+    "desktop": "npm run build:desktop && electron desktop",
+    "package:windows": "npm run build:desktop && node scripts/package-windows.js",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
@@ -17,5 +20,13 @@
     "react-dom": "^19.2.7",
     "vite": "^8.1.4",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource/comfortaa": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "electron": "^45.5.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19"
   }
 }

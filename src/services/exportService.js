@@ -7,10 +7,6 @@ export class ExportService {
     this.publicBaseUrl = publicBaseUrl;
   }
 
-  preparePreview(canvas, previewImage) {
-    previewImage.src = canvas.toDataURL("image/jpeg", 0.9);
-  }
-
   download(canvas, format) {
     const extension = format === "png" ? "png" : "jpg";
     const filename = `photobooth-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${extension}`;

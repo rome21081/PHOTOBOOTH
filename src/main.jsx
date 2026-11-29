@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import "./config.js";
+import "@fontsource/comfortaa/latin-700.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
 import { LAYOUTS, APP_STEPS, FILTERS, FRAME_COLORS, TEXT_COLORS } from "./utils/constants.js";
 import { PhotoboothState } from "./utils/PhotoboothState.js";
 import { QRService } from "./services/qrService.js";
@@ -19,9 +24,13 @@ const buttonClasses = {
   chipActive: "rounded-md border border-slate-950 bg-slate-950 px-3 py-2.5 text-sm font-semibold text-white shadow-sm",
 };
 
+const boothAction = "inline-flex min-h-11 items-center justify-center rounded-xl bg-booth-wine px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-wine focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-booth-wine disabled:cursor-not-allowed disabled:opacity-50";
+
+const desktop = import.meta.env.MODE === "desktop";
+if (!desktop) await import("./config.js");
 const runtimeConfig = window.PHOTOBOOTH_RUNTIME_CONFIG ?? {};
 const userConfig = window.PHOTOBOOTH_CONFIG ?? {};
-const publicRuntimeConfig = await loadPublicRuntimeConfig();
+const publicRuntimeConfig = desktop ? {} : await loadPublicRuntimeConfig();
 const firstValue = (...values) => values.find((value) => value !== undefined && value !== null && value !== "") ?? "";
 
 window.PHOTOBOOTH_CONFIG = {
@@ -62,7 +71,6 @@ function BoothApp() {
   const stateRef = useRef(new PhotoboothState());
   const [, forceRender] = useState(0);
   const [step, setStep] = useState(0);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [devices, setDevices] = useState([]);
   const [cameraSource, setCameraSource] = useState("device");
@@ -70,11 +78,11 @@ function BoothApp() {
   const [remoteSession, setRemoteSession] = useState(null);
   const [captureStatus, setCaptureStatus] = useState("");
   const [countdown, setCountdown] = useState(null);
+  const [autoCapturing, setAutoCapturing] = useState(false);
   const cameraPreviewRef = useRef(null);
   const captureVideoRef = useRef(null);
   const qrRef = useRef(null);
   const compositionRef = useRef(null);
-  const exportPreviewRef = useRef(null);
   const templateInputRef = useRef(null);
   const slotInputRef = useRef(null);
   const qrService = useMemo(() => new QRService(window.PHOTOBOOTH_CONFIG.qr), []);
@@ -135,12 +143,11 @@ function BoothApp() {
 
   useEffect(() => {
     if (step === 3 && compositionRef.current) composition.render(compositionRef.current);
-    if (step === 4 && compositionRef.current && exportPreviewRef.current) exporter.preparePreview(compositionRef.current, exportPreviewRef.current);
   });
 
   async function startLocalCamera(constraints = {}) {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage("Camera unavailable. Use a modern browser with camera support.");
+      setMessage(desktop ? "Camera unavailable. Check Windows camera permissions." : "Camera unavailable. Use a modern browser with camera support.");
       return;
     }
     try {
@@ -207,30 +214,43 @@ function BoothApp() {
   }
 
   async function captureWithCountdown(duration = 3000) {
-    if (state.isCapturing || state.currentPhotoIndex >= state.maxPhotos) return;
+    if (state.isCapturing || state.currentPhotoIndex >= state.maxPhotos) return false;
     state.isCapturing = true;
-    const remotePromise = cameraSource === "remote"
-      ? remoteCamera.capture({ duration, quality: state.remoteCaptureQuality })
-      : null;
-    for (let second = duration / 1000; second > 0; second -= 1) {
-      setCountdown(second);
-      await sleep(1000);
+    setCaptureStatus("");
+    try {
+      const remotePhoto = cameraSource === "remote"
+        ? remoteCamera.capture({ duration, quality: state.remoteCaptureQuality }).then(
+          (source) => ({ source }),
+          (error) => ({ error }),
+        )
+        : null;
+      for (let second = duration / 1000; second > 0; second -= 1) {
+        setCountdown(second);
+        await sleep(1000);
+      }
+      setCountdown(null);
+      if (remotePhoto) {
+        const { source, error } = await remotePhoto;
+        if (error) throw error;
+        applyCapturedPhoto(source);
+      } else {
+        applyCapturedPhoto(await captureLocalPhoto());
+      }
+      return true;
+    } catch (error) {
+      setCaptureStatus(error.message || "Could not capture the photo. Try again.");
+      return false;
+    } finally {
+      state.isCapturing = false;
+      setCountdown(null);
+      rerender();
     }
-    setCountdown(null);
-    if (remotePromise) {
-      await applyCapturedPhoto(await remotePromise);
-    } else {
-      await captureLocalPhoto();
-    }
-    state.isCapturing = false;
-    rerender();
   }
 
   async function captureLocalPhoto() {
     const video = captureVideoRef.current;
     if (!video?.videoWidth) {
-      setCaptureStatus("Camera is still warming up.");
-      return;
+      throw new Error("Camera is still warming up. Check the camera preview and try again.");
     }
     const scale = Math.min(1, 1600 / video.videoWidth, 1200 / video.videoHeight);
     const canvas = document.createElement("canvas");
@@ -238,20 +258,26 @@ function BoothApp() {
     canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext("2d", { alpha: false }).drawImage(video, 0, 0, canvas.width, canvas.height);
     const blob = await canvasToBlob(canvas, "image/jpeg", 0.86);
-    await applyCapturedPhoto(URL.createObjectURL(blob));
+    return URL.createObjectURL(blob);
   }
 
-  async function applyCapturedPhoto(source) {
-    const index = state.currentPhotoIndex;
-    state.capturedPhotos[index] = source;
-    state.currentPhotoIndex += 1;
+  function applyCapturedPhoto(source) {
+    state.capturedPhotos[state.currentPhotoIndex] = source;
+    const nextEmptySlot = state.capturedPhotos.findIndex((photo) => !photo);
+    state.currentPhotoIndex = nextEmptySlot === -1 ? state.maxPhotos : nextEmptySlot;
     setCaptureStatus(state.allPhotosCaptured() ? "All photos captured. Ready to continue." : "Photo captured.");
   }
 
   async function startAutoCapture(duration) {
-    while (state.currentPhotoIndex < state.maxPhotos && !state.isCapturing) {
-      await captureWithCountdown(duration);
-      await sleep(150);
+    if (autoCapturing || state.isCapturing) return;
+    setAutoCapturing(true);
+    try {
+      while (state.currentPhotoIndex < state.maxPhotos) {
+        if (!await captureWithCountdown(duration)) break;
+        if (state.currentPhotoIndex < state.maxPhotos) await sleep(150);
+      }
+    } finally {
+      setAutoCapturing(false);
     }
   }
 
@@ -262,53 +288,58 @@ function BoothApp() {
     rerender();
   }
 
-  const canContinue = step === 0 ? true : step === 1 ? Boolean(state.selectedLayout) : step === 2 ? state.allPhotosCaptured() : true;
-  const nextDisabled = (step === 1 && !state.selectedLayout) || (step === 2 && !state.allPhotosCaptured());
+  const captureBusy = autoCapturing || state.isCapturing;
+  const lastAvailableStep = state.allPhotosCaptured() ? 4 : state.selectedLayout ? 2 : 1;
+  const backButton = step > 0 && (
+    <button className="min-h-11 rounded-lg px-2 text-left text-sm font-semibold text-stone-800 hover:bg-stone-200 disabled:opacity-50" disabled={captureBusy} onClick={() => setStep(step - 1)}>
+      <span aria-hidden="true" className="mr-2">←</span>Back
+    </button>
+  );
 
   return (
-    <div className="mx-auto min-h-screen w-full max-w-[1440px] px-3 py-3 sm:px-5 sm:py-5 lg:px-6">
-      <div className="grid min-h-[calc(100vh-1.5rem)] gap-3 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
-        <aside className={`fixed inset-y-0 left-0 z-40 flex w-[min(86vw,320px)] ${sidebarOpen ? "" : "-translate-x-full"} flex-col border-r border-white/15 bg-white/95 p-4 shadow-2xl backdrop-blur-xl transition-transform duration-300 lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:w-auto lg:translate-x-0 lg:rounded-lg lg:border lg:border-white/60 lg:shadow-panel`}>
-          <div className="border-b border-slate-200 pb-4">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">YAKAP Photobooth</p>
-            <h1 className="mt-2 font-display text-xl font-bold leading-tight text-slate-950">ANNUAL YOUTH ASSEMBLY 2026</h1>
-            <p className="mt-2 text-sm leading-5 text-slate-600">Create a polished event keepsake in five focused steps.</p>
+    <div className="mx-auto grid min-h-screen w-full max-w-[1920px] items-start gap-2 p-2 lg:grid-cols-[clamp(11rem,15vw,14rem)_minmax(0,1fr)] lg:gap-3 lg:p-3">
+      <aside className="flex min-w-0 flex-col rounded-2xl border border-booth-border bg-booth-paper p-3 lg:sticky lg:top-3 lg:h-[calc(100dvh-1.5rem)] lg:p-4">
+        <div className="flex items-center justify-between gap-2 lg:block lg:border-b lg:border-booth-border lg:pb-5">
+          <div>
+            <h1 className="font-bold text-booth-wine lg:text-lg">YAKAP Photobooth</h1>
+            <p className="text-xs font-medium text-stone-700 lg:mt-1">Annual Youth Assembly 2026</p>
           </div>
-          <ol className="mt-4 flex-1 space-y-2 overflow-y-auto">
+          <div className="lg:hidden">{backButton}</div>
+        </div>
+        <nav aria-label="Photobooth steps" className="mt-2 lg:mt-4 lg:flex-1 lg:overflow-y-auto">
+          <ol className="grid grid-cols-5 gap-1 lg:grid-cols-1 lg:gap-2">
             {APP_STEPS.map((item, index) => (
               <li key={item.id}>
-                <button type="button" onClick={() => setStep(index)} className={`flex w-full items-center gap-3 rounded-md border px-3 py-3 text-left text-sm font-semibold ${step === index ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 bg-white text-slate-600"}`}>
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-xs text-slate-700">{index + 1}</span>
+                <button
+                  type="button"
+                  aria-current={step === index ? "step" : undefined}
+                  disabled={captureBusy || index > lastAvailableStep}
+                  onClick={() => setStep(index)}
+                  className={`min-h-10 w-full rounded-lg px-1 text-center text-xs font-semibold transition lg:min-h-12 lg:px-3 lg:text-left lg:text-sm ${step === index ? "bg-booth-wine text-white" : "text-stone-800 hover:bg-stone-200 disabled:text-stone-500 disabled:hover:bg-transparent"}`}
+                >
                   {item.label}
                 </button>
               </li>
             ))}
           </ol>
-          <div className="space-y-3 border-t border-slate-200 pt-4">
-            {step < APP_STEPS.length - 1 && <button disabled={nextDisabled} onClick={() => setStep(Math.min(step + 1, 4))} className={`${buttonClasses.primary} w-full`}>{step === 4 ? "Finished" : `Continue to ${APP_STEPS[step + 1].label}`}</button>}
-            {step > 0 && <button onClick={() => setStep(Math.max(step - 1, 0))} className={`${buttonClasses.secondary} w-full`}>Back</button>}
-          </div>
-        </aside>
+        </nav>
+        <div className="hidden lg:block lg:border-t lg:border-booth-border lg:pt-3">{backButton}</div>
+      </aside>
 
-        <div className="min-w-0">
-          <header className="mb-3 rounded-lg border border-white/60 bg-white/95 px-4 py-3 shadow-panel backdrop-blur-xl sm:px-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand-wine">NORTHEAST LUZON PHILIPPINES ANNUAL CONFERENCE</p>
-                <h2 className="mt-1 text-lg font-bold text-slate-950 sm:text-xl">Photobooth Studio</h2>
-              </div>
-              <button className={`${buttonClasses.secondary} lg:hidden`} onClick={() => setSidebarOpen(!sidebarOpen)}>Menu</button>
-            </div>
-          </header>
-          <main className="rounded-lg border border-white/60 bg-white/95 p-4 shadow-panel backdrop-blur-xl sm:p-6 lg:p-8">
-            {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }} />}
-            {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
-            {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} />}
-            {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
-            {step === 4 && <ExportStep composition={composition} previewRef={exportPreviewRef} exporter={exporter} />}
-          </main>
-        </div>
-      </div>
+      <main className={step === 2 ? "min-w-0" : "min-w-0 rounded-2xl border border-booth-border bg-booth-paper p-4 sm:p-6 lg:p-8"}>
+        {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }} />}
+        {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
+        {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} captureBusy={captureBusy} autoCapturing={autoCapturing} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} onContinue={() => setStep(3)} />}
+        {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
+        {step === 4 && <ExportStep composition={composition} exporter={exporter} />}
+        {step < 4 && step !== 2 && (
+          <div className="mt-6 flex justify-end border-t border-booth-border pt-4">
+            <button disabled={step + 1 > lastAvailableStep} onClick={() => setStep(step + 1)} className={boothAction}>
+              Continue to {APP_STEPS[step + 1].label}
+            </button>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
@@ -316,9 +347,9 @@ function BoothApp() {
 function CameraStep({ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }) {
   return (
     <section className="space-y-6">
-      <Header eyebrow="Step 1" title="Select Your Camera" copy="Choose the camera source and confirm your framing before moving into layout selection." />
+      <Header eyebrow="Step 1" title="Select Your Camera" copy={desktop ? "Use a built-in or USB webcam and check your framing before choosing a layout." : "Choose the camera source and confirm your framing before moving into layout selection."} />
       {message && <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">{message}</div>}
-      <div className="mx-auto max-w-5xl rounded-lg border border-slate-200 bg-slate-50 p-4">
+      {!desktop && <div className="mx-auto max-w-5xl rounded-lg border border-slate-200 bg-slate-50 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           {["device", "remote"].map((value) => (
             <label key={value} className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-300 bg-white p-3 text-sm font-semibold text-slate-800">
@@ -327,7 +358,7 @@ function CameraStep({ message, devices, state, cameraSource, setCameraSource, st
             </label>
           ))}
         </div>
-      </div>
+      </div>}
       <div className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
         <video ref={setCameraPreviewElement} className="aspect-video w-full object-cover" autoPlay playsInline muted />
       </div>
@@ -402,38 +433,72 @@ function LayoutStep({ state, onSelect, onUpload, templateInputRef }) {
   );
 }
 
-function CaptureStep({ state, setCaptureVideoElement, countdown, captureStatus, onCapture, onAuto, onRetake }) {
+function CaptureStep({ state, setCaptureVideoElement, countdown, captureStatus, captureBusy, autoCapturing, onCapture, onAuto, onRetake, onContinue }) {
   const [timer, setTimer] = useState(3000);
+  const capturedCount = state.capturedPhotos.filter(Boolean).length;
+  const complete = state.allPhotosCaptured();
+
   return (
-    <section className="space-y-6">
-      <Header eyebrow="Step 3" title="Capture Your Photos" copy="Use the shutter for one-by-one capture or start auto capture with a comfortable timer." />
-      <div className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
-        <div className="relative">
-          <video ref={setCaptureVideoElement} className="aspect-video w-full object-cover" autoPlay playsInline muted />
-          {countdown && <div className="absolute inset-0 grid place-items-center bg-slate-950/70"><span className="font-display text-8xl font-bold text-white">{countdown}</span></div>}
+    <section aria-label="Capture photos" className="grid grid-cols-[minmax(0,1fr)_clamp(6.5rem,30vw,9rem)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_clamp(11rem,24vw,23rem)] sm:items-stretch lg:min-h-[calc(100dvh-1.5rem)] lg:gap-3">
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-booth-border bg-booth-paper">
+        <div className="relative aspect-video overflow-hidden bg-stone-950 lg:min-h-80 lg:flex-1">
+          <video ref={setCaptureVideoElement} className="absolute inset-0 h-full w-full object-contain" aria-label="Live camera preview" autoPlay playsInline muted />
+          {countdown && <div className="absolute inset-0 grid place-items-center bg-black/45"><span className="font-display text-8xl font-bold text-white">{countdown}</span></div>}
         </div>
-      </div>
-      <div className="flex flex-col items-center gap-4">
-        <button onClick={() => onCapture(timer)} className="h-20 w-20 rounded-full border-4 border-white bg-slate-950 shadow-panel outline outline-4 outline-slate-200 transition hover:scale-105 hover:bg-slate-800" aria-label="Capture photo" />
-        <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <select className="rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm" value={timer} onChange={(event) => setTimer(Number(event.target.value))}>
-            <option value="3000">3 seconds</option>
-            <option value="5000">5 seconds</option>
-            <option value="10000">10 seconds</option>
-          </select>
-          <button className={buttonClasses.secondary} onClick={() => onAuto(timer)}>Start Auto Capture</button>
-        </div>
-        <div className="min-h-5 text-center text-sm font-medium text-slate-600">{captureStatus}</div>
-      </div>
-      <div className="flex flex-wrap justify-center gap-3">
-        {Array.from({ length: state.maxPhotos }, (_, index) => (
-          <div key={index} className={`relative h-24 w-32 overflow-hidden rounded-md border bg-slate-100 shadow-sm ${state.capturedPhotos[index] ? "border-emerald-500 ring-2 ring-emerald-100" : "border-slate-200"}`}>
-            {state.capturedPhotos[index] && <img src={state.capturedPhotos[index]} alt="" className="h-full w-full object-cover" />}
-            <span className="absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-slate-950 text-xs font-bold text-white">{index + 1}</span>
-            {state.capturedPhotos[index] && <button className="absolute bottom-2 right-2 rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-950 shadow" onClick={() => onRetake(index)}>Retake</button>}
+        <div className="px-2 pb-2 pt-3 sm:px-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-5">
+              <button
+                type="button"
+                disabled={captureBusy || complete}
+                onClick={() => onCapture(timer)}
+                className="flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-booth-paper bg-booth-wine text-[10px] font-bold leading-none text-white ring-1 ring-booth-wine transition hover:bg-brand-wine focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-booth-wine disabled:opacity-50 sm:h-[4.5rem] sm:w-[4.5rem] sm:text-[11px] lg:h-20 lg:w-20 lg:text-xs"
+              >
+                <span aria-hidden="true" className="relative mt-1 grid h-4 w-5 place-items-center rounded border-2 border-current before:absolute before:-top-1 before:h-1 before:w-2 before:rounded-t-sm before:bg-current after:h-1.5 after:w-1.5 after:rounded-full after:border after:border-current" />
+                Take Photo
+              </button>
+              <button type="button" className={`${boothAction} gap-2 max-sm:px-2 max-sm:text-xs`} disabled={captureBusy || complete} onClick={() => onAuto(timer)}>
+                <span aria-hidden="true" className="hidden text-xs sm:inline">▶</span>
+                {autoCapturing ? "Auto Capture Running" : "Start Auto Capture"}
+              </button>
+            </div>
+            <select aria-label="Capture timer" disabled={captureBusy} className="min-h-11 rounded-xl border border-booth-border bg-white px-3 text-sm font-medium text-stone-900 disabled:opacity-50" value={timer} onChange={(event) => setTimer(Number(event.target.value))}>
+              <option value="3000">3 seconds</option>
+              <option value="5000">5 seconds</option>
+              <option value="10000">10 seconds</option>
+            </select>
           </div>
-        ))}
+          <p role="status" className="mt-1 min-h-5 text-center text-xs font-medium text-stone-600">{captureStatus}</p>
+        </div>
       </div>
+
+      <aside aria-labelledby="captured-photos-heading" className="flex min-w-0 flex-col rounded-2xl border border-booth-border bg-booth-paper p-2 sm:p-3 xl:p-5">
+        <h2 id="captured-photos-heading" className="text-sm font-bold tracking-tight sm:text-base xl:text-2xl">Captured Photos</h2>
+        <p aria-live="polite" className="mt-1 text-sm font-semibold text-stone-700"><span className="text-booth-wine">{capturedCount}</span> of {state.maxPhotos}</p>
+        <ol aria-label="Photo slots" className={`my-3 grid grid-cols-1 gap-x-2 gap-y-3 sm:my-4 xl:gap-3 ${state.maxPhotos > 1 ? "sm:grid-cols-2" : ""}`}>
+          {state.capturedPhotos.map((photo, index) => (
+            <li key={index} className="min-w-0">
+              {photo ? (
+                <>
+                  <img src={photo} alt={`Captured photo ${index + 1}`} className="aspect-square w-full rounded-xl object-cover" />
+                  <button type="button" disabled={captureBusy} aria-label={`Retake photo ${index + 1}`} className="mt-1.5 min-h-9 w-full rounded-lg border border-booth-border px-1 py-1 text-xs font-semibold text-stone-800 hover:bg-stone-200 disabled:opacity-50 sm:min-h-10 xl:text-sm" onClick={() => onRetake(index)}>
+                    <span aria-hidden="true" className="mr-1">↻</span>Retake
+                  </button>
+                </>
+              ) : (
+                <div aria-label={`Photo slot ${index + 1}, empty`} className={`grid aspect-square place-items-center rounded-xl border border-dashed text-sm font-semibold ${index === state.currentPhotoIndex ? "border-booth-wine bg-rose-50 text-booth-wine" : "border-stone-400 text-stone-500"}`}>
+                  {index + 1}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div className="mt-auto">
+          <button type="button" disabled={captureBusy || !complete} className={`${boothAction} w-full gap-2 max-sm:px-2 max-sm:text-xs`} onClick={onContinue}>
+            Continue to Edit <span aria-hidden="true" className="hidden sm:inline">→</span>
+          </button>
+        </div>
+      </aside>
     </section>
   );
 }
@@ -467,23 +532,33 @@ function ComposeStep({ state, canvasRef, onChange, slotInputRef }) {
   );
 }
 
-function ExportStep({ composition, previewRef, exporter }) {
+function ExportStep({ composition, exporter }) {
   const exportCanvasRef = useRef(null);
   const statusRef = useRef(null);
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     async function renderExportCanvas() {
-      if (!exportCanvasRef.current || !previewRef.current) return;
-      await composition.render(exportCanvasRef.current);
-      if (!active) return;
-      exporter.preparePreview(exportCanvasRef.current, previewRef.current);
+      const canvas = exportCanvasRef.current;
+      if (!canvas) return;
+      if (!composition.getActiveLayout()) {
+        setError("Choose a photo layout before saving.");
+        return;
+      }
+      try {
+        await composition.render(canvas);
+        if (active) setPreview(canvas.toDataURL("image/jpeg", 0.9));
+      } catch {
+        if (active) setError("Could not prepare the photo. Go back and check your layout and images.");
+      }
     }
     renderExportCanvas();
     return () => {
       active = false;
     };
-  }, [composition, exporter, previewRef]);
+  }, [composition]);
 
   async function publish() {
     if (!exportCanvasRef.current) return;
@@ -497,20 +572,23 @@ function ExportStep({ composition, previewRef, exporter }) {
 
   return (
     <section className="space-y-6">
-      <Header eyebrow="Step 5" title="Save Your Creation" copy="Download the final image or publish it to Cloudinary and generate a QR code." />
+      <Header eyebrow="Step 5" title="Save Your Creation" copy={desktop ? "Save the finished photo to your computer or print it." : "Download the final image or publish it to Cloudinary and generate a QR code."} />
+      {error && <p role="alert" className="text-sm text-rose-900">{error}</p>}
+      {desktop && preview && createPortal(<img className="print-photo hidden" src={preview} alt="" />, document.body)}
       <canvas ref={exportCanvasRef} className="hidden" aria-hidden="true" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="rounded-lg border border-slate-200 bg-slate-100 p-4"><img ref={previewRef} className="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" /></div>
+        <div className="rounded-lg border border-slate-200 bg-slate-100 p-4">{preview && <img src={preview} className="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" />}</div>
         <aside className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-5">
-          <button className={`${buttonClasses.primary} w-full`} onClick={publish}>Publish & Generate QR</button>
-          <button className={`${buttonClasses.primary} w-full`} onClick={() => download("png")}>Download PNG</button>
-          <button className={`${buttonClasses.primary} w-full`} onClick={() => download("jpeg")}>Download JPEG</button>
+          {!desktop && <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={publish}>Publish & Generate QR</button>}
+          <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => download("png")}>{desktop ? "Save PNG" : "Download PNG"}</button>
+          <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => download("jpeg")}>{desktop ? "Save JPEG" : "Download JPEG"}</button>
+          {desktop && <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => window.print()}>Print Photo</button>}
           <button className={`${buttonClasses.secondary} w-full`} onClick={() => window.location.reload()}>Start Over</button>
-          <div ref={statusRef}>
+          {!desktop && <div ref={statusRef}>
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
               Downloads are ready. Publish to create a hosted QR preview link.
             </div>
-          </div>
+          </div>}
         </aside>
       </div>
     </section>
