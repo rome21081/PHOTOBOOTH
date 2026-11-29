@@ -74,14 +74,13 @@ function BoothApp() {
   const [message, setMessage] = useState("");
   const [devices, setDevices] = useState([]);
   const [cameraSource, setCameraSource] = useState("device");
-  const [remoteStatus, setRemoteStatus] = useState({ label: "Waiting for phone", message: "No phone camera session has been created." });
+  const [remoteStatus, setRemoteStatus] = useState({ state: "idle", label: "Waiting for phone", message: "" });
   const [remoteSession, setRemoteSession] = useState(null);
   const [captureStatus, setCaptureStatus] = useState("");
   const [countdown, setCountdown] = useState(null);
   const [autoCapturing, setAutoCapturing] = useState(false);
   const cameraPreviewRef = useRef(null);
   const captureVideoRef = useRef(null);
-  const qrRef = useRef(null);
   const compositionRef = useRef(null);
   const templateInputRef = useRef(null);
   const slotInputRef = useRef(null);
@@ -121,19 +120,10 @@ function BoothApp() {
   }, [attachVideoStream, cameraSource, remoteCamera, state]);
 
   useEffect(() => {
-    remoteCamera.on("session", async (details) => {
-      setRemoteSession(details);
-      setRemoteStatus({ label: "Waiting for phone", message: "Scan the QR code with the phone camera browser." });
-    });
-    remoteCamera.on("state-change", ({ label, message, deviceName }) => {
-      setRemoteStatus({ label, message: message || (deviceName ? `Connected device: ${deviceName}` : "Waiting for the phone to connect.") });
-    });
+    remoteCamera.on("session", setRemoteSession);
+    remoteCamera.on("state-change", setRemoteStatus);
     return () => remoteCamera.endSession();
   }, [remoteCamera]);
-
-  useEffect(() => {
-    if (remoteSession && qrRef.current) remoteCamera.renderQr(qrRef.current);
-  }, [remoteSession, remoteCamera]);
 
   useEffect(() => {
     if (cameraSource === "device") startLocalCamera();
@@ -216,7 +206,7 @@ function BoothApp() {
   async function captureWithCountdown(duration = 3000) {
     if (state.isCapturing || state.currentPhotoIndex >= state.maxPhotos) return false;
     state.isCapturing = true;
-    setCaptureStatus("");
+    setCaptureStatus(`Taking photo ${state.capturedPhotos.filter(Boolean).length + 1} of ${state.maxPhotos}…`);
     try {
       const remotePhoto = cameraSource === "remote"
         ? remoteCamera.capture({ duration, quality: state.remoteCaptureQuality }).then(
@@ -289,7 +279,8 @@ function BoothApp() {
   }
 
   const captureBusy = autoCapturing || state.isCapturing;
-  const lastAvailableStep = state.allPhotosCaptured() ? 4 : state.selectedLayout ? 2 : 1;
+  const waitingForPhone = step === 0 && cameraSource === "remote" && !["ready", "received"].includes(remoteStatus.state);
+  const lastAvailableStep = waitingForPhone ? 0 : state.allPhotosCaptured() ? 4 : state.selectedLayout ? 2 : 1;
   const backButton = step > 0 && (
     <button className="min-h-11 rounded-lg px-2 text-left text-sm font-semibold text-stone-800 hover:bg-stone-200 disabled:opacity-50" disabled={captureBusy} onClick={() => setStep(step - 1)}>
       <span aria-hidden="true" className="mr-2">←</span>Back
@@ -327,7 +318,7 @@ function BoothApp() {
       </aside>
 
       <main className={step === 2 ? "min-w-0" : "min-w-0 rounded-2xl border border-booth-border bg-booth-paper p-4 sm:p-6 lg:p-8"}>
-        {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }} />}
+        {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, setCameraPreviewElement, rerender }} />}
         {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
         {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} captureBusy={captureBusy} autoCapturing={autoCapturing} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} onContinue={() => setStep(3)} />}
         {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
@@ -344,7 +335,8 @@ function BoothApp() {
   );
 }
 
-function CameraStep({ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, qrRef, setCameraPreviewElement, rerender }) {
+function CameraStep({ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, setCameraPreviewElement, rerender }) {
+  const phonePreviewReady = ["ready", "received"].includes(remoteStatus.state);
   return (
     <section className="space-y-6">
       <Header eyebrow="Step 1" title="Select Your Camera" copy={desktop ? "Use a built-in or USB webcam and check your framing before choosing a layout." : "Choose the camera source and confirm your framing before moving into layout selection."} />
@@ -359,10 +351,18 @@ function CameraStep({ message, devices, state, cameraSource, setCameraSource, st
           ))}
         </div>
       </div>}
-      <div className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
+      {cameraSource === "remote" && <PhonePairing
+        key={remoteSession?.cameraUrl || "new-session"}
+        remoteCamera={remoteCamera}
+        remoteStatus={remoteStatus}
+        remoteSession={remoteSession}
+        quality={state.remoteCaptureQuality}
+        onQualityChange={(value) => { state.remoteCaptureQuality = value; rerender(); }}
+      />}
+      <div hidden={cameraSource === "remote" && !phonePreviewReady} className="mx-auto max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-panel">
         <video ref={setCameraPreviewElement} className="aspect-video w-full object-cover" autoPlay playsInline muted />
       </div>
-      {cameraSource === "device" ? (
+      {cameraSource === "device" && (
         <div className="mx-auto grid max-w-5xl gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[1fr_auto]">
           <select className="rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm" value={state.currentDeviceId || ""} onChange={(event) => startLocalCamera({ deviceId: { exact: event.target.value } })}>
             {devices.length ? devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>) : <option>No cameras detected</option>}
@@ -373,40 +373,72 @@ function CameraStep({ message, devices, state, cameraSource, setCameraSource, st
             <button className={buttonClasses.secondary} onClick={() => startLocalCamera()}>Refresh</button>
           </div>
         </div>
-      ) : (
-        <div className="mx-auto max-w-5xl space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-wrap justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-950">Connect Phone Camera</h3>
-              <p className="mt-1 text-sm text-slate-600">Create a private session, scan the QR code on your phone, then keep the phone page open during capture.</p>
+      )}
+    </section>
+  );
+}
+
+function PhonePairing({ remoteCamera, remoteStatus, remoteSession, quality, onQualityChange }) {
+  const qrRef = useRef(null);
+  const [notice, setNotice] = useState("");
+  const [qrFailed, setQrFailed] = useState(false);
+  const cameraUrl = remoteSession?.cameraUrl;
+  const connected = ["ready", "received"].includes(remoteStatus.state);
+
+  useEffect(() => {
+    if (!cameraUrl || connected || !qrRef.current) return;
+    let active = true;
+    remoteCamera.renderQr(qrRef.current).catch(() => {
+      if (active) setQrFailed(true);
+    });
+    return () => { active = false; };
+  }, [cameraUrl, connected, remoteCamera]);
+
+  async function shareCameraLink() {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "YAKAP Phone Camera", url: cameraUrl });
+      } else {
+        await navigator.clipboard.writeText(cameraUrl);
+        setNotice("Link copied. Send it to your phone and open it there.");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") setNotice("Select and copy the camera link below.");
+    }
+  }
+
+  return (
+    <section className="mx-auto grid max-w-5xl gap-4 rounded-xl border border-booth-border bg-white p-4 sm:p-5">
+      <div role="status">
+        <h3 className="text-lg font-bold text-stone-950">{remoteStatus.label}</h3>
+        <p className="mt-1 text-sm text-stone-700">{remoteStatus.message || (connected ? "Your phone camera is ready to use." : "Keep your tablet and phone on the same Wi-Fi.")}</p>
+      </div>
+      {cameraUrl ? (
+        <>
+          {!connected && <div className="grid items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+            <div ref={qrRef} className="mx-auto w-fit max-w-full overflow-hidden [&_canvas]:max-w-full [&_img]:max-w-full" />
+            <div className="grid min-w-0 gap-2">
+              <p className="text-sm text-stone-700">{qrFailed ? "Open the camera link on your phone." : "Scan the QR code or share the link to your phone. On an iPhone, open it in Safari and tap Start Camera."}</p>
+              <button className={boothAction} onClick={shareCameraLink}>{navigator.share ? "Share camera link" : "Copy camera link"}</button>
+              <input aria-label="Camera link" className="w-full rounded-lg border border-booth-border px-3 py-2 text-sm" readOnly value={cameraUrl} onFocus={(event) => event.currentTarget.select()} />
+              {notice && <p role="status" className="text-sm text-stone-700">{notice}</p>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button className={buttonClasses.primary} onClick={() => remoteCamera.createSession()}>Connect Phone Camera</button>
-              <button className={buttonClasses.secondary} onClick={() => remoteCamera.regenerateSession()}>Reconnect</button>
-              <button className={buttonClasses.secondary} onClick={() => remoteCamera.endSession()}>Disconnect</button>
-            </div>
-          </div>
-          <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-            <div ref={qrRef} className="grid min-h-72 place-items-center rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-500">Create a session to generate a QR code.</div>
-            <div className="space-y-3">
-              <div className="rounded-lg border border-slate-200 bg-white p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-wine">Connection status</p>
-                <p className="mt-2 text-lg font-bold text-slate-950">{remoteStatus.label}</p>
-                <p className="mt-1 text-sm text-slate-600">{remoteStatus.message}</p>
-              </div>
-              <input className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm" readOnly value={remoteSession?.sessionCode || ""} placeholder="Session code" />
-              <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm" value={state.remoteCaptureQuality} onChange={(event) => { state.remoteCaptureQuality = event.target.value; rerender(); }}>
+          </div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={buttonClasses.secondary} onClick={() => remoteCamera.endSession()}>Disconnect</button>
+            {!connected && <button className={buttonClasses.secondary} onClick={() => remoteCamera.regenerateSession()}>Create new link</button>}
+            {connected && <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+              Photo quality
+              <select className="rounded-lg border border-booth-border bg-white px-3 py-2" value={quality} onChange={(event) => onQualityChange(event.target.value)}>
                 <option value="standard">Standard</option>
                 <option value="high">High</option>
                 <option value="maximum">Maximum</option>
               </select>
-              <div className="flex gap-2">
-                <input className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm" readOnly value={remoteSession?.cameraUrl || ""} placeholder="Camera link" />
-                <button className={buttonClasses.secondary} onClick={() => navigator.clipboard?.writeText(remoteSession?.cameraUrl || "")}>Copy</button>
-              </div>
-            </div>
+            </label>}
           </div>
-        </div>
+        </>
+      ) : (
+        <button className={`${boothAction} justify-self-start`} disabled={remoteStatus.state === "pairing"} onClick={() => remoteCamera.createSession()}>Connect Phone Camera</button>
       )}
     </section>
   );
@@ -597,7 +629,11 @@ function ExportStep({ composition, exporter }) {
 
 function PhoneCameraPage({ sessionCode }) {
   const token = new URLSearchParams(window.location.search).get("token") || "";
-  const [status, setStatus] = useState({ label: "Connecting", message: "Connecting to booth", tone: "bg-amber-400" });
+  const [status, setStatus] = useState(token
+    ? { label: "Pair with the booth", message: "Tap Start Camera and allow camera access. Keep this page open while you take photos.", tone: "bg-amber-400" }
+    : { label: "Incomplete camera link", message: "Open the full link or scan the QR code from the booth again.", tone: "bg-rose-400" });
+  const [starting, setStarting] = useState(false);
+  const [cameraStarted, setCameraStarted] = useState(false);
   const [countdown, setCountdown] = useState(null);
   const [mirror, setMirror] = useState(false);
   const previewRef = useRef(null);
@@ -607,34 +643,38 @@ function PhoneCameraPage({ sessionCode }) {
   const facingRef = useRef("environment");
 
   useEffect(() => {
-    let active = true;
-    async function boot() {
-      socketRef.current = createSignalingService();
-      bindPhoneSocket(socketRef.current);
-      await startCamera();
-      socketRef.current.joinSession({ role: "camera", sessionCode, cameraToken: token, deviceName: navigator.platform || "Phone camera" });
-    }
-    boot();
-    window.addEventListener("beforeunload", beforeUnload);
     return () => {
-      active = false;
-      window.removeEventListener("beforeunload", beforeUnload);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       webRTCRef.current?.close();
       socketRef.current?.close?.();
     };
-  }, [sessionCode, token]);
+  }, []);
 
-  function beforeUnload(event) {
-    event.preventDefault();
-    event.returnValue = "";
+  async function connectCamera() {
+    setStarting(true);
+    try {
+      await startCamera();
+      setCameraStarted(true);
+      setStatus({ label: "Connecting", message: "Waiting for the tablet or computer to receive live video.", tone: "bg-amber-400" });
+      const socket = createSignalingService();
+      bindPhoneSocket(socket);
+      socketRef.current = socket;
+      await socket.joinSession({ role: "camera", sessionCode, cameraToken: token, deviceName: navigator.platform || "Phone camera" });
+    } catch (error) {
+      setStatus({ label: "Couldn’t connect", message: error.message, tone: "bg-rose-400" });
+    } finally {
+      setStarting(false);
+    }
   }
 
   function bindPhoneSocket(socket) {
-    socket.on("camera-authorized", () => setStatus({ label: "Connected", message: "Waiting for booth preview.", tone: "bg-emerald-400" }));
+    socket.on("camera-authorized", () => setStatus({ label: "Paired", message: "Waiting for the live preview on the booth.", tone: "bg-amber-400" }));
     socket.on("booth-ready", async () => {
-      await ensureWebRTC();
-      await webRTCRef.current.startCaller();
+      try {
+        await ensureWebRTC().startCaller();
+      } catch (error) {
+        setStatus({ label: "Video connection failed", message: error.message, tone: "bg-rose-400" });
+      }
     });
     socket.on("start-countdown", ({ duration = 3000, startedAt = Date.now() }) => showPhoneCountdown(duration, startedAt));
     socket.on("capture-photo", (payload) => capturePhonePhoto(payload));
@@ -646,28 +686,42 @@ function PhoneCameraPage({ sessionCode }) {
   }
 
   async function startCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Open this HTTPS link directly in Safari or Chrome.");
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: facingRef.current }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
+    }).catch((error) => {
+      if (error.name === "NotAllowedError") throw new Error("Allow camera access in your browser’s site settings, then tap Start Camera again.");
+      throw error;
+    });
+    streamRef.current = stream;
+    previewRef.current.srcObject = stream;
+    webRTCRef.current?.setStream(stream);
+  }
+
+  async function switchCamera() {
+    if (starting) return;
+    setStarting(true);
+    facingRef.current = facingRef.current === "environment" ? "user" : "environment";
     try {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: facingRef.current }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
-      });
-      streamRef.current = stream;
-      previewRef.current.srcObject = stream;
-      webRTCRef.current?.setStream(stream);
-      setStatus({ label: "Camera ready", message: "Live preview is active.", tone: "bg-emerald-400" });
+      await startCamera();
     } catch (error) {
-      setStatus({ label: "Camera permission required", message: error.message, tone: "bg-rose-400" });
+      setStatus({ label: "Camera unavailable", message: error.message, tone: "bg-rose-400" });
+    } finally {
+      setStarting(false);
     }
   }
 
-  async function ensureWebRTC() {
-    if (webRTCRef.current) return;
+  function ensureWebRTC() {
+    if (webRTCRef.current) return webRTCRef.current;
     webRTCRef.current = new WebRTCService({ socket: socketRef.current, role: "camera", stream: streamRef.current });
     webRTCRef.current.on("connection-state", ({ state }) => {
       if (state === "connected") setStatus({ label: "Camera ready", message: "The booth is receiving this camera.", tone: "bg-emerald-400" });
-      if (state === "failed" || state === "disconnected") setStatus({ label: "Reconnecting", message: "The WebRTC stream was interrupted.", tone: "bg-amber-400" });
+      if (state === "failed" || state === "disconnected") setStatus({ label: "Video interrupted", message: "Tap Reconnect to try the same camera link again.", tone: "bg-amber-400" });
     });
+    webRTCRef.current.on("connection-error", ({ message }) => setStatus({ label: "Video connection failed", message, tone: "bg-rose-400" }));
+    return webRTCRef.current;
   }
 
   async function showPhoneCountdown(duration, startedAt) {
@@ -686,9 +740,8 @@ function PhoneCameraPage({ sessionCode }) {
       await sleep(Math.max(0, startedAt + duration - Date.now()) + 150);
       const blob = await captureBlobFromVideo(previewRef.current, quality);
       const dataUrl = await blobToDataUrl(blob);
-      await sendPhotoOverDataChannel(webRTCRef.current, { requestId, dataUrl, mimeType: blob.type, size: blob.size, socket: socketRef.current });
-      socketRef.current.send("photo-received", { requestId, mimeType: blob.type, size: blob.size });
-      setStatus({ label: "Sending photo", message: "The booth received the high-quality capture.", tone: "bg-emerald-400" });
+      await sendPhotoOverDataChannel(webRTCRef.current, { requestId, dataUrl, mimeType: blob.type, size: blob.size });
+      setStatus({ label: "Camera ready", message: "Photo sent. Keep this page open for the next shot.", tone: "bg-emerald-400" });
     } catch (error) {
       socketRef.current.send("capture-error", { requestId, message: error.message });
       setStatus({ label: "Capture failed", message: error.message, tone: "bg-rose-400" });
@@ -704,14 +757,17 @@ function PhoneCameraPage({ sessionCode }) {
           <div><p className="text-xs font-bold uppercase tracking-[0.22em] text-white/70">Phone Camera</p><h1 className="mt-1 text-lg font-bold">Session {sessionCode}</h1></div>
           <span className={`rounded-md px-3 py-2 text-xs font-bold text-slate-950 ${status.tone}`}>{status.label}</span>
         </div>
-        <p className="mt-3 rounded-md bg-slate-950/55 px-3 py-2 text-sm text-white/90">{status.message}</p>
+        <p role="status" className="mt-3 rounded-md bg-slate-950/55 px-3 py-2 text-sm text-white/90">{status.message}</p>
       </div>
-      <div className="absolute inset-x-0 bottom-0 grid grid-cols-4 gap-2 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent p-4">
-        <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" onClick={() => { facingRef.current = facingRef.current === "environment" ? "user" : "environment"; startCamera(); }}>Switch</button>
+      {!cameraStarted && token && <div className="absolute inset-0 grid place-items-center">
+        <button className={boothAction} disabled={starting} onClick={connectCamera}>{starting ? "Starting camera…" : "Start Camera"}</button>
+      </div>}
+      {cameraStarted && <div className="absolute inset-x-0 bottom-0 grid grid-cols-4 gap-2 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent p-4">
+        <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" disabled={starting} onClick={switchCamera}>Switch</button>
         <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" onClick={() => document.documentElement.requestFullscreen?.()}>Full</button>
         <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" onClick={() => setMirror(!mirror)}>Mirror</button>
-        <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" onClick={() => socketRef.current?.joinSession({ role: "camera", sessionCode, cameraToken: token })}>Reconnect</button>
-      </div>
+        <button className="rounded-md bg-white/90 px-3 py-3 text-sm font-bold text-slate-950" onClick={() => window.location.reload()}>Reconnect</button>
+      </div>}
     </main>
   );
 }
@@ -732,13 +788,12 @@ function previewMarkup(type) {
   return `<span class="grid aspect-[3/5] grid-rows-4 gap-1">${baseSlot.repeat(4)}</span>`;
 }
 
-async function sendPhotoOverDataChannel(webRTC, { requestId, dataUrl, mimeType, size, socket }) {
+async function sendPhotoOverDataChannel(webRTC, { requestId, dataUrl, mimeType, size }) {
   const chunkSize = 16 * 1024;
   const totalChunks = Math.ceil(dataUrl.length / chunkSize);
   await webRTC.sendDataMessage({ type: "photo-meta", requestId, mimeType, size, totalChunks });
   for (let index = 0; index < totalChunks; index += 1) {
     await webRTC.sendDataMessage({ type: "photo-chunk", requestId, index, chunk: dataUrl.slice(index * chunkSize, (index + 1) * chunkSize) });
-    if (index % 8 === 0) socket.send("photo-upload-progress", { requestId, progress: Math.round(((index + 1) / totalChunks) * 100) });
   }
   await webRTC.sendDataMessage({ type: "photo-complete", requestId });
 }

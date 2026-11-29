@@ -3,6 +3,7 @@ import { WebRTCService } from "./WebRTCService.js";
 
 export const REMOTE_CAMERA_STATES = {
   idle: "Waiting for camera",
+  pairing: "Preparing camera link",
   connected: "Camera connected",
   disconnected: "Camera disconnected",
   reconnecting: "Reconnecting",
@@ -31,20 +32,34 @@ export class RemoteCameraService extends EventTarget {
   bindSocket() {
     this.socket.on("session-created", async (session) => {
       this.session = session;
-      this.socket.joinSession({ role: "booth", sessionCode: session.sessionCode, cameraToken: session.cameraToken });
+      this.ensureReceiver();
+      try {
+        await this.socket.joinSession({ role: "booth", sessionCode: session.sessionCode, cameraToken: session.cameraToken });
+      } catch (error) {
+        if (this.session === session) this.setState("error", error.message);
+      }
+    });
+
+    this.socket.on("session-joined", ({ sessionCode }) => {
+      if (sessionCode !== this.session?.sessionCode) return;
       this.setState("idle");
       this.dispatch("session", this.getSessionDetails());
     });
 
     this.socket.on("camera-connected", ({ deviceName }) => {
       this.deviceName = deviceName || "Phone camera";
-      this.setState("connected");
+      if (this.state !== "ready") this.setState("connected", "The phone joined. Waiting for live video.");
       this.ensureReceiver();
       this.dispatch("camera-connected", { deviceName: this.deviceName });
     });
 
     this.socket.on("booth-ready", () => this.ensureReceiver());
-    this.socket.on("camera-disconnected", () => this.setState("disconnected"));
+    this.socket.on("camera-disconnected", () => {
+      this.failCapture(this.pendingCapture?.requestId, "The phone camera disconnected. Reconnect and press Start Auto Capture to finish the remaining photos.");
+      this.resetReceiver();
+      this.ensureReceiver();
+      this.setState("disconnected", "Open the same link on the phone and start the camera again.");
+    });
     this.socket.on("session-expired", () => this.setState("error", "Session expired. Create a new phone camera session."));
     this.socket.on("connection-error", ({ message }) => this.setState("error", message));
     this.socket.on("status", ({ status }) => {
@@ -53,28 +68,28 @@ export class RemoteCameraService extends EventTarget {
     });
 
     this.socket.on("photo-upload-progress", (payload) => {
+      if (this.pendingCapture?.requestId !== payload.requestId) return;
       this.setState("uploading");
       this.dispatch("photo-upload-progress", payload);
     });
 
     this.socket.on("photo-received", (payload) => {
-      this.setState("received");
-      if (payload.dataUrl && this.pendingCapture?.requestId === payload.requestId) {
-        this.pendingCapture.resolve(payload.dataUrl);
-        this.pendingCapture = null;
-      }
-      this.dispatch("photo-received", payload);
+      if (payload.dataUrl) this.completeCapture(payload);
     });
 
-    this.socket.on("capture-error", ({ message }) => {
-      this.setState("error", message);
-      this.pendingCapture?.reject(new Error(message || "Remote capture failed."));
-      this.pendingCapture = null;
+    this.socket.on("capture-error", ({ requestId, message }) => {
+      this.failCapture(requestId, message || "Remote capture failed.");
     });
   }
 
-  createSession() {
-    this.socket.createSession();
+  async createSession() {
+    if (this.state === "pairing") return;
+    this.setState("pairing");
+    try {
+      await this.socket.createSession();
+    } catch (error) {
+      this.setState("error", error.message);
+    }
   }
 
   regenerateSession() {
@@ -99,17 +114,19 @@ export class RemoteCameraService extends EventTarget {
         video.srcObject = stream;
         video.play?.().catch(() => {});
       });
-      this.setState("ready");
     });
     this.webRTC.on("connection-state", ({ state }) => {
-      if (state === "failed" || state === "disconnected") this.setState("reconnecting");
+      if (state === "failed" || state === "disconnected") {
+        this.setState("disconnected", "Try Reconnect on the phone. If it keeps dropping, move both devices to the same Wi-Fi.");
+      }
       if (state === "connected") this.setState("ready");
     });
+    this.webRTC.on("connection-error", ({ message }) => this.setState("error", message));
     this.webRTC.on("data-message", ({ message }) => this.handlePhotoTransferMessage(message));
   }
 
   handlePhotoTransferMessage(message) {
-    if (!message?.type || !message.requestId) return;
+    if (!message?.type || message.requestId !== this.pendingCapture?.requestId) return;
 
     if (message.type === "photo-meta") {
       this.photoTransfers.set(message.requestId, {
@@ -125,7 +142,7 @@ export class RemoteCameraService extends EventTarget {
 
     if (message.type === "photo-chunk") {
       const transfer = this.photoTransfers.get(message.requestId);
-      if (!transfer || transfer.chunks[message.index]) return;
+      if (!transfer || !Number.isInteger(message.index) || message.index < 0 || message.index >= transfer.totalChunks || transfer.chunks[message.index]) return;
       transfer.chunks[message.index] = message.chunk;
       transfer.received += 1;
       this.dispatch("photo-upload-progress", {
@@ -138,19 +155,39 @@ export class RemoteCameraService extends EventTarget {
     if (message.type === "photo-complete") {
       const transfer = this.photoTransfers.get(message.requestId);
       if (!transfer || transfer.received !== transfer.totalChunks) {
-        this.socket.send("capture-error", { requestId: message.requestId, message: "Photo transfer was incomplete." });
+        const error = "Photo transfer was incomplete. Press Start Auto Capture to retry the remaining photos.";
+        this.socket.send("capture-error", { requestId: message.requestId, message: error });
+        this.failCapture(message.requestId, error);
         return;
       }
       const dataUrl = transfer.chunks.join("");
-      this.photoTransfers.delete(message.requestId);
       this.socket.send("photo-received", { requestId: message.requestId, mimeType: transfer.mimeType, size: transfer.size });
-      this.setState("received");
-      if (this.pendingCapture?.requestId === message.requestId) {
-        this.pendingCapture.resolve(dataUrl);
-        this.pendingCapture = null;
-      }
-      this.dispatch("photo-received", { requestId: message.requestId, dataUrl, mimeType: transfer.mimeType, size: transfer.size });
+      this.completeCapture({ requestId: message.requestId, dataUrl, mimeType: transfer.mimeType, size: transfer.size });
     }
+  }
+
+  takePendingCapture(requestId) {
+    const capture = this.pendingCapture;
+    if (!capture || capture.requestId !== requestId) return null;
+    this.pendingCapture = null;
+    window.clearTimeout(capture.timeout);
+    this.photoTransfers.delete(requestId);
+    return capture;
+  }
+
+  completeCapture(photo) {
+    const capture = this.takePendingCapture(photo.requestId);
+    if (!capture) return;
+    this.setState("received");
+    this.dispatch("photo-received", photo);
+    capture.resolve(photo.dataUrl);
+  }
+
+  failCapture(requestId, message) {
+    const capture = this.takePendingCapture(requestId);
+    if (!capture) return;
+    this.setState("error", message);
+    capture.reject(new Error(message));
   }
 
   async renderQr(container) {
@@ -160,31 +197,40 @@ export class RemoteCameraService extends EventTarget {
 
   async capture({ duration = 3000, quality = "high" } = {}) {
     if (!this.session) throw new Error("Create a phone camera session first.");
+    if (this.pendingCapture) throw new Error("A phone photo is already in progress.");
     const requestId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
     const startedAt = Date.now();
     this.setState("capturing");
-    this.socket.send("start-countdown", { requestId, duration, startedAt });
 
     return new Promise((resolve, reject) => {
-      this.pendingCapture = { requestId, resolve, reject };
-      window.setTimeout(() => {
+      const timeout = window.setTimeout(() => {
         if (this.pendingCapture?.requestId === requestId) {
-          this.pendingCapture = null;
-          this.setState("error", "The phone did not return a photo in time.");
-          reject(new Error("The phone did not return a photo in time."));
+          const message = "The phone did not return a photo in time. Press Start Auto Capture to retry the remaining photos.";
+          this.socket.send("capture-error", { requestId, message });
+          this.failCapture(requestId, message);
         }
       }, duration + 25_000);
 
+      this.pendingCapture = { requestId, resolve, reject, timeout };
+      this.socket.send("start-countdown", { requestId, duration, startedAt });
       this.socket.send("capture-photo", { requestId, duration, quality, startedAt });
     });
   }
 
   endSession() {
     if (this.session) this.socket.send("end-session");
+    this.failCapture(this.pendingCapture?.requestId, "The phone camera session ended.");
+    this.resetReceiver();
+    this.session = null;
+    this.deviceName = "";
+    this.dispatch("session", null);
+    this.setState("idle");
+  }
+
+  resetReceiver() {
     this.webRTC?.close();
     this.webRTC = null;
-    this.session = null;
-    this.setState("idle");
+    this.previewTargets.forEach((video) => { video.srcObject = null; });
   }
 
   get cameraUrl() {

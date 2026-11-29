@@ -130,6 +130,7 @@ export class SupabaseSignalingService extends EventTarget {
   }
 
   async handlePresenceSync() {
+    if (!this.joined) return;
     debugLog("presence synced");
     const camera = this.findPresenceByRole("camera");
     const booth = this.findPresenceByRole("booth");
@@ -149,7 +150,7 @@ export class SupabaseSignalingService extends EventTarget {
   }
 
   async handlePeerJoined(presence) {
-    if (!presence || presence.clientId === this.clientId || !presence.role) return;
+    if (!this.joined || !presence || presence.clientId === this.clientId || !presence.role) return;
     if (presence.role === "camera") debugLog("camera joined");
     if (presence.role === "booth") debugLog("booth joined");
     if (this.role === "booth" && presence.role === "camera") {

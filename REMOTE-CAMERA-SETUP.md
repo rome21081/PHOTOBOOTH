@@ -131,13 +131,15 @@ After adding the Supabase variables and redeploying:
 1. Open `https://photobooth-six-alpha.vercel.app`.
 2. Select `Connected Phone Camera`.
 3. Click `Connect Phone Camera`.
-4. Scan the QR code with the phone.
-5. Allow camera permission.
+4. Scan the QR code or share the camera link to the phone. Open the link in Safari on iPhone.
+5. Tap **Start Camera** and allow camera access. Keep the camera page open during capture.
 6. Confirm booth presence detects the phone.
 7. Confirm WebRTC offer, answer, and ICE candidates exchange through Supabase Broadcast.
 8. Confirm live preview appears.
 9. Capture a photo.
 10. Confirm final photo arrives through the WebRTC data channel and enters the existing photobooth workflow.
+
+If the preview drops, tap **Reconnect** on the phone, then **Start Camera** to retry the same link. Use **Create new link** on the booth if the original session expired.
 
 ## Required Real-Device Matrix
 

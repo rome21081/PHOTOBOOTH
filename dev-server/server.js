@@ -68,7 +68,11 @@ wss.on("connection", (socket, request) => {
     try {
       handleMessage(socket, message);
     } catch (error) {
-      send(socket, "connection-error", { message: error.message });
+      if (message?.type === "capture-photo") {
+        send(socket, "capture-error", { requestId: message.payload?.requestId, message: error.message });
+      } else {
+        send(socket, "connection-error", { message: error.message });
+      }
     }
   });
 
@@ -120,6 +124,7 @@ function handleMessage(socket, message) {
       createdAt: Date.now(),
       expiresAt: Date.now() + SESSION_TTL_MS,
       captureLockedUntil: 0,
+      captureRequestId: null,
     };
     sessions.set(code, session);
     attachSocket(socket, code, "booth");
@@ -172,17 +177,20 @@ function handleMessage(socket, message) {
     if (socket.role !== "booth") throw new Error("Only the booth can request capture.");
     if (!session.camera) throw new Error("No phone camera is connected.");
     if (session.captureLockedUntil > now) throw new Error("Capture is already in progress.");
-    session.captureLockedUntil = now + 12_000;
+    if (typeof payload.requestId !== "string" || !payload.requestId) throw new Error("Capture request ID is missing.");
+    session.captureRequestId = payload.requestId;
+    const duration = Math.max(0, Math.min(10_000, Number(payload.duration) || 0));
+    session.captureLockedUntil = now + duration + 25_000;
   }
 
   if (type === "photo-received") {
-    if (socket.role !== "camera") throw new Error("Only the camera can upload a captured photo.");
+    if (socket.role !== "camera" && payload.dataUrl) throw new Error("Only the camera can upload a captured photo.");
     validatePhotoPayload(payload);
-    session.captureLockedUntil = 0;
   }
 
-  if (type === "capture-error") {
+  if ((type === "photo-received" || type === "capture-error") && session.captureRequestId === payload.requestId) {
     session.captureLockedUntil = 0;
+    session.captureRequestId = null;
   }
 
   relay(socket, session, type, payload);
@@ -233,6 +241,7 @@ function detachSocket(socket) {
   if (session.camera === socket) {
     session.camera = null;
     session.captureLockedUntil = 0;
+    session.captureRequestId = null;
     send(session.booth, "camera-disconnected", {});
   }
 }

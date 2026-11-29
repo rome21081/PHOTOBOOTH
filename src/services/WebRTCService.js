@@ -9,51 +9,82 @@ export class WebRTCService extends EventTarget {
     this.remoteStream = new MediaStream();
     this.dataChannel = null;
     this.dataChannelReady = null;
+    this.pendingCandidates = [];
+    this.offerStarted = false;
+    this.listeners = new AbortController();
     this.bindSocket();
   }
 
   bindSocket() {
-    this.socket.on("webrtc-offer", async ({ offer }) => {
-      await this.ensurePeer();
-      await this.peer.setRemoteDescription(offer);
-      const answer = await this.peer.createAnswer();
-      await this.peer.setLocalDescription(answer);
-      this.socket.send("webrtc-answer", { answer });
+    const listen = (type, handle) => {
+      this.socket.addEventListener(type, ({ detail }) => {
+        handle(detail).catch((error) => {
+          if (!this.listeners.signal.aborted) this.dispatch("connection-error", { message: error.message });
+        });
+      }, { signal: this.listeners.signal });
+    };
+
+    listen("webrtc-offer", async ({ offer }) => {
+      const peer = this.ensurePeer();
+      await this.applyRemoteDescription(peer, offer);
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      if (this.peer === peer) this.socket.send("webrtc-answer", { answer: peer.localDescription });
     });
 
-    this.socket.on("webrtc-answer", async ({ answer }) => {
-      if (!this.peer) return;
-      await this.peer.setRemoteDescription(answer);
+    listen("webrtc-answer", async ({ answer }) => {
+      if (this.peer?.signalingState !== "have-local-offer") return;
+      await this.applyRemoteDescription(this.peer, answer);
     });
 
-    this.socket.on("ice-candidate", async ({ candidate }) => {
+    listen("ice-candidate", async ({ candidate }) => {
       if (!candidate) return;
-      await this.ensurePeer();
-      try {
-        await this.peer.addIceCandidate(candidate);
-      } catch {
-        this.dispatch("connection-state", { state: "candidate-error" });
+      if (!this.peer?.remoteDescription) {
+        this.pendingCandidates.push(candidate);
+        return;
       }
+      await this.addCandidate(this.peer, candidate);
     });
+  }
+
+  async applyRemoteDescription(peer, description) {
+    await peer.setRemoteDescription(description);
+    for (const candidate of this.pendingCandidates.splice(0)) {
+      await this.addCandidate(peer, candidate);
+    }
+  }
+
+  async addCandidate(peer, candidate) {
+    try {
+      await peer.addIceCandidate(candidate);
+    } catch {
+      this.dispatch("connection-state", { state: "candidate-error" });
+    }
   }
 
   async startCaller() {
-    await this.ensurePeer();
-    const offer = await this.peer.createOffer({ offerToReceiveVideo: this.role === "booth" });
-    await this.peer.setLocalDescription(offer);
-    this.socket.send("webrtc-offer", { offer });
+    if (this.offerStarted) return;
+    this.offerStarted = true;
+    try {
+      const peer = this.ensurePeer();
+      const offer = await peer.createOffer({ offerToReceiveVideo: this.role === "booth" });
+      await peer.setLocalDescription(offer);
+      if (this.peer === peer) this.socket.send("webrtc-offer", { offer: peer.localDescription });
+    } catch (error) {
+      this.offerStarted = false;
+      throw error;
+    }
   }
 
-  async ensurePeer() {
+  ensurePeer() {
     if (this.peer) return this.peer;
 
     this.peer = new RTCPeerConnection({ iceServers: this.iceServers });
     this.peer.onicecandidate = (event) => {
       if (event.candidate) this.socket.send("ice-candidate", { candidate: event.candidate });
     };
-    this.peer.onconnectionstatechange = () => {
-      this.dispatch("connection-state", { state: this.peer.connectionState });
-    };
+    const peer = this.peer;
+    peer.onconnectionstatechange = () => this.dispatch("connection-state", { state: peer.connectionState });
     this.peer.ontrack = (event) => {
       event.streams[0]?.getTracks().forEach((track) => this.remoteStream.addTrack(track));
       this.dispatch("remote-stream", { stream: this.remoteStream });
@@ -85,6 +116,9 @@ export class WebRTCService extends EventTarget {
   }
 
   close() {
+    this.listeners.abort();
+    this.pendingCandidates.length = 0;
+    if (this.peer) this.peer.onconnectionstatechange = null;
     this.dataChannel?.close();
     this.peer?.close();
     this.dataChannel = null;
