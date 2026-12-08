@@ -1,6 +1,9 @@
 import { Camera, Matrix4, Mesh, PlaneGeometry, Scene, ShaderMaterial, VideoTexture, WebGLRenderer } from "three";
-import { Compiler, Controller } from "../vendor/mindar/mindar-image.prod.js";
 import { FILTERS } from "../utils/constants.js";
+
+// Load MindAR's published browser bundle without rewriting its optional Node.js code.
+const mindARUrl = `${import.meta.env.BASE_URL}vendor/mindar/mindar-image.prod.js`;
+const { Compiler, Controller } = await import(/* @vite-ignore */ mindARUrl);
 
 export async function preparePrintTarget(imageUrl, signal) {
   const response = await fetch(imageUrl, { signal });

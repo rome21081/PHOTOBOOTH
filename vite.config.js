@@ -19,27 +19,23 @@ const fontLicenses = {
   },
 };
 
-function movingPhotoAssets(mode) {
+function movingPhotoViewerOrigin(mode) {
   return {
-    name: "moving-photo-assets",
-    async generateBundle() {
-      if (mode === "desktop") {
-        const config = loadEnv(mode, process.cwd());
-        const viewer = new URL(config.VITE_MOVING_PHOTO_VIEWER_URL || defaultMovingPhotoViewer);
-        if (viewer.protocol !== "https:" || viewer.username || viewer.password) {
-          throw new Error("VITE_MOVING_PHOTO_VIEWER_URL must be a public HTTPS URL.");
-        }
-        this.emitFile({ type: "asset", fileName: "viewer-origin.txt", source: viewer.origin });
-      } else {
-        const license = await readFile(new URL("./src/vendor/mindar/LICENSE", import.meta.url), "utf8");
-        this.emitFile({ type: "asset", fileName: "licenses/mindar.txt", source: license });
+    name: "moving-photo-viewer-origin",
+    generateBundle() {
+      if (mode !== "desktop") return;
+      const config = loadEnv(mode, process.cwd());
+      const viewer = new URL(config.VITE_MOVING_PHOTO_VIEWER_URL || defaultMovingPhotoViewer);
+      if (viewer.protocol !== "https:" || viewer.username || viewer.password) {
+        throw new Error("VITE_MOVING_PHOTO_VIEWER_URL must be a public HTTPS URL.");
       }
+      this.emitFile({ type: "asset", fileName: "viewer-origin.txt", source: viewer.origin });
     },
   };
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), fontLicenses, movingPhotoAssets(mode)],
+  plugins: [react(), fontLicenses, movingPhotoViewerOrigin(mode)],
   css: {
     postcss: { plugins: [tailwindcss()] },
   },
