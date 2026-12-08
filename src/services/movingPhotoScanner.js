@@ -1,5 +1,5 @@
 import { Camera, Matrix4, Mesh, PlaneGeometry, Scene, ShaderMaterial, VideoTexture, WebGLRenderer } from "three";
-import { Compiler, Controller } from "../vendor/mindar/package/dist/mindar-image.prod.js";
+import { Compiler, Controller } from "../vendor/mindar/mindar-image.prod.js";
 import { FILTERS } from "../utils/constants.js";
 
 export async function preparePrintTarget(imageUrl, signal) {

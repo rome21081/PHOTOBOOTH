@@ -31,7 +31,7 @@ function movingPhotoAssets(mode) {
         }
         this.emitFile({ type: "asset", fileName: "viewer-origin.txt", source: viewer.origin });
       } else {
-        const license = await readFile(new URL("./src/vendor/mindar/package/LICENSE", import.meta.url), "utf8");
+        const license = await readFile(new URL("./src/vendor/mindar/LICENSE", import.meta.url), "utf8");
         this.emitFile({ type: "asset", fileName: "licenses/mindar.txt", source: license });
       }
     },
