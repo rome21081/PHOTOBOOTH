@@ -1,19 +1,21 @@
 const { app, BrowserWindow, net, protocol, session } = require("electron");
 const path = require("node:path");
+const { readFileSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 
 const appUrl = "photobooth://studio/index.html";
 const webRoot = path.join(__dirname, "dist");
+const viewerOrigin = readFileSync(path.join(webRoot, "viewer-origin.txt"), "utf8");
 const contentPolicy = [
   "default-src 'self'",
-  "connect-src 'none'",
+  `connect-src https://api.cloudinary.com ${viewerOrigin}`,
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
 ].join("; ");
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: "photobooth", privileges: { standard: true, secure: true } },
+  { scheme: "photobooth", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);
 
 async function serveApp(request) {

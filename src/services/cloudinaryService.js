@@ -31,16 +31,20 @@ export class CloudinaryService {
     });
   }
 
-  async uploadBlob(blob, { filename, tags = [] } = {}) {
+  async uploadBlob(blob, { filename, tags = [], resourceType = "image", signal } = {}) {
+    const validation = this.validate();
+    if (!validation.valid) throw new Error(validation.message);
     const formData = new FormData();
     formData.append("file", blob, filename);
     formData.append("upload_preset", this.config.uploadPreset);
     formData.append("folder", this.config.folder);
     formData.append("tags", tags.join(","));
 
-    const response = await fetch(this.endpoint, {
+    const url = resourceType === "video" ? this.endpoint.replace("/image/upload", "/video/upload") : this.endpoint;
+    const response = await fetch(url, {
       method: "POST",
       body: formData,
+      signal,
     });
     const data = await this.parseJson(response);
 

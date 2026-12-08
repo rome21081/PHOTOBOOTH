@@ -12,6 +12,8 @@ export class PhotoboothState {
     this.photoSlots = [];
     this.maxPhotos = 4;
     this.capturedPhotos = [];
+    this.movingPhotoEnabled = false;
+    this.movingPhotoClip = null;
     this.currentPhotoIndex = 0;
     this.isCapturing = false;
     this.currentFilter = "none";

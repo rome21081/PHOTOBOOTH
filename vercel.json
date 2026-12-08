@@ -1,4 +1,10 @@
 {
+  "headers": [
+    {
+      "source": "/replay.html",
+      "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }]
+    }
+  ],
   "rewrites": [
     {
       "source": "/camera/:sessionCode",

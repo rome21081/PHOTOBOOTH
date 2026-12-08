@@ -13,6 +13,8 @@ import { RemoteCameraService } from "./services/RemoteCameraService.js";
 import { CompositionService } from "./services/CompositionService.js";
 import { CloudinaryService } from "./services/cloudinaryService.js";
 import { ExportService } from "./services/exportService.js";
+import { movingPhotoDuration, recordMovingPhoto, supportsMovingPhoto } from "./services/movingPhotoCapture.js";
+import { MovingPhotoExport } from "./MovingPhotoExport.jsx";
 import { createSignalingService } from "./services/SignalingService.js";
 import { WebRTCService } from "./services/WebRTCService.js";
 import { sleep } from "./utils/dom.js";
@@ -177,6 +179,8 @@ function BoothApp() {
     state.photoSlots = layout.slots;
     state.maxPhotos = layout.photoCount;
     state.capturedPhotos = Array(layout.photoCount).fill(null);
+    state.movingPhotoEnabled = false;
+    state.movingPhotoClip = null;
     state.currentPhotoIndex = 0;
     state.customTemplate = null;
     rerender();
@@ -193,6 +197,8 @@ function BoothApp() {
     state.customTemplate = image;
     state.maxPhotos = 4;
     state.capturedPhotos = Array(4).fill(null);
+    state.movingPhotoEnabled = false;
+    state.movingPhotoClip = null;
     state.currentPhotoIndex = 0;
     state.photoSlots = Array.from({ length: 4 }, (_, index) => ({
       x: margin,
@@ -206,6 +212,8 @@ function BoothApp() {
   async function captureWithCountdown(duration = 3000) {
     if (state.isCapturing || state.currentPhotoIndex >= state.maxPhotos) return false;
     state.isCapturing = true;
+    let recording;
+    let recordingFailed = false;
     setCaptureStatus(`Taking photo ${state.capturedPhotos.filter(Boolean).length + 1} of ${state.maxPhotos}…`);
     try {
       const remotePhoto = cameraSource === "remote"
@@ -214,9 +222,18 @@ function BoothApp() {
           (error) => ({ error }),
         )
         : null;
+      const shutterTime = performance.now() + duration;
       for (let second = duration / 1000; second > 0; second -= 1) {
         setCountdown(second);
-        await sleep(1000);
+        if (second * 1000 === movingPhotoDuration && cameraSource === "device"
+          && state.selectedLayout === "polaroid" && state.movingPhotoEnabled) {
+          try {
+            recording = recordMovingPhoto(state.stream);
+          } catch {
+            recordingFailed = true;
+          }
+        }
+        await sleep(Math.max(0, shutterTime - (second - 1) * 1000 - performance.now()));
       }
       setCountdown(null);
       if (remotePhoto) {
@@ -224,13 +241,21 @@ function BoothApp() {
         if (error) throw error;
         applyCapturedPhoto(source);
       } else {
-        applyCapturedPhoto(await captureLocalPhoto());
+        const photo = captureLocalPhoto();
+        recording?.stop();
+        const source = await photo;
+        state.movingPhotoClip = recording ? await recording.clip : null;
+        applyCapturedPhoto(source);
+        if (recordingFailed || (recording && !state.movingPhotoClip)) {
+          setCaptureStatus("Photo saved. Retake it to try recording the Moving Photo clip again.");
+        }
       }
       return true;
     } catch (error) {
       setCaptureStatus(error.message || "Could not capture the photo. Try again.");
       return false;
     } finally {
+      recording?.stop();
       state.isCapturing = false;
       setCountdown(null);
       rerender();
@@ -273,6 +298,7 @@ function BoothApp() {
 
   function retake(index) {
     state.capturedPhotos[index] = null;
+    state.movingPhotoClip = null;
     state.currentPhotoIndex = index;
     setCaptureStatus("");
     rerender();
@@ -320,9 +346,9 @@ function BoothApp() {
       <main className={step === 2 ? "min-w-0" : "min-w-0 rounded-2xl border border-booth-border bg-booth-paper p-4 sm:p-6 lg:p-8"}>
         {step === 0 && <CameraStep {...{ message, devices, state, cameraSource, setCameraSource, startLocalCamera, remoteCamera, remoteStatus, remoteSession, setCameraPreviewElement, rerender }} />}
         {step === 1 && <LayoutStep state={state} onSelect={selectLayout} onUpload={uploadTemplate} templateInputRef={templateInputRef} />}
-        {step === 2 && <CaptureStep state={state} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} captureBusy={captureBusy} autoCapturing={autoCapturing} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} onContinue={() => setStep(3)} />}
+        {step === 2 && <CaptureStep state={state} cameraSource={cameraSource} setCaptureVideoElement={setCaptureVideoElement} countdown={countdown} captureStatus={captureStatus} captureBusy={captureBusy} autoCapturing={autoCapturing} onCapture={captureWithCountdown} onAuto={startAutoCapture} onRetake={retake} onContinue={() => setStep(3)} />}
         {step === 3 && <ComposeStep state={state} canvasRef={compositionRef} onChange={rerender} slotInputRef={slotInputRef} />}
-        {step === 4 && <ExportStep composition={composition} exporter={exporter} />}
+        {step === 4 && <ExportStep composition={composition} exporter={exporter} movingPhotoClip={state.movingPhotoClip} />}
         {step < 4 && step !== 2 && (
           <div className="mt-6 flex justify-end border-t border-booth-border pt-4">
             <button disabled={step + 1 > lastAvailableStep} onClick={() => setStep(step + 1)} className={boothAction}>
@@ -465,7 +491,7 @@ function LayoutStep({ state, onSelect, onUpload, templateInputRef }) {
   );
 }
 
-function CaptureStep({ state, setCaptureVideoElement, countdown, captureStatus, captureBusy, autoCapturing, onCapture, onAuto, onRetake, onContinue }) {
+function CaptureStep({ state, cameraSource, setCaptureVideoElement, countdown, captureStatus, captureBusy, autoCapturing, onCapture, onAuto, onRetake, onContinue }) {
   const [timer, setTimer] = useState(3000);
   const capturedCount = state.capturedPhotos.filter(Boolean).length;
   const complete = state.allPhotosCaptured();
@@ -500,6 +526,13 @@ function CaptureStep({ state, setCaptureVideoElement, countdown, captureStatus, 
               <option value="10000">10 seconds</option>
             </select>
           </div>
+          {state.selectedLayout === "polaroid" && cameraSource === "device" && supportsMovingPhoto() && (
+            <label className="mt-3 flex items-center justify-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" defaultChecked={state.movingPhotoEnabled} disabled={captureBusy || complete}
+                onChange={(event) => { state.movingPhotoEnabled = event.target.checked; }} />
+              Record a silent 3-second Moving Photo
+            </label>
+          )}
           <p role="status" className="mt-1 min-h-5 text-center text-xs font-medium text-stone-600">{captureStatus}</p>
         </div>
       </div>
@@ -539,6 +572,7 @@ function ComposeStep({ state, canvasRef, onChange, slotInputRef }) {
   async function replaceSlot(file) {
     if (!file) return;
     state.capturedPhotos[state.selectedSlotIndex] = await fileToDataUrl(file);
+    state.movingPhotoClip = null;
     onChange();
   }
   return (
@@ -564,10 +598,11 @@ function ComposeStep({ state, canvasRef, onChange, slotInputRef }) {
   );
 }
 
-function ExportStep({ composition, exporter }) {
+function ExportStep({ composition, exporter, movingPhotoClip }) {
   const exportCanvasRef = useRef(null);
   const statusRef = useRef(null);
   const [preview, setPreview] = useState("");
+  const [movingPrint, setMovingPrint] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -606,15 +641,17 @@ function ExportStep({ composition, exporter }) {
     <section className="space-y-6">
       <Header eyebrow="Step 5" title="Save Your Creation" copy={desktop ? "Save the finished photo to your computer or print it." : "Download the final image or publish it to Cloudinary and generate a QR code."} />
       {error && <p role="alert" className="text-sm text-rose-900">{error}</p>}
-      {desktop && preview && createPortal(<img className="print-photo hidden" src={preview} alt="" />, document.body)}
+      {(desktop || movingPrint) && preview && createPortal(<img className="print-photo hidden" src={movingPrint || preview} alt="" />, document.body)}
       <canvas ref={exportCanvasRef} className="hidden" aria-hidden="true" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="rounded-lg border border-slate-200 bg-slate-100 p-4">{preview && <img src={preview} className="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" />}</div>
+        <div className="rounded-lg border border-slate-200 bg-slate-100 p-4">{preview && <img src={movingPrint || preview} className="mx-auto max-h-[72vh] rounded-md bg-white shadow-panel" alt="Final photobooth output" />}</div>
         <aside className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-5">
+          {movingPhotoClip && preview && <MovingPhotoExport clip={movingPhotoClip} canvas={exportCanvasRef.current}
+            composition={composition} exporter={exporter} desktop={desktop} onPrintReady={setMovingPrint} />}
           {!desktop && <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={publish}>Publish & Generate QR</button>}
           <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => download("png")}>{desktop ? "Save PNG" : "Download PNG"}</button>
           <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => download("jpeg")}>{desktop ? "Save JPEG" : "Download JPEG"}</button>
-          {desktop && <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => window.print()}>Print Photo</button>}
+          {(desktop || movingPrint) && <button className={`${buttonClasses.primary} w-full`} disabled={!preview} onClick={() => window.print()}>{movingPrint ? "Print Moving Photo" : "Print Photo"}</button>}
           <button className={`${buttonClasses.secondary} w-full`} onClick={() => window.location.reload()}>Start Over</button>
           {!desktop && <div ref={statusRef}>
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">

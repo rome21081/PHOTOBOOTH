@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#211518" />
+    <title>Moving Photo · YAKAP Photobooth</title>
+    <script type="module" src="/src/replay.js"></script>
+  </head>
+  <body>
+    <main class="viewer" data-moving-photo-viewer="1">
+      <header>
+        <h1>Moving Photo</h1>
+      </header>
+      <section class="stage" aria-label="Moving Photo viewer">
+        <img id="photo" alt="Printed photo" hidden />
+        <div id="scanner" aria-hidden="true" hidden></div>
+        <video id="player" controls muted playsinline preload="none" hidden aria-label="Moving Photo replay"></video>
+      </section>
+      <p id="status" role="status">Open the camera, then point it at the printed photo.</p>
+      <div class="actions">
+        <button type="button" id="scan" hidden>Open camera</button>
+        <button type="button" id="watch" hidden>Watch clip</button>
+      </div>
+    </main>
+  </body>
+</html>

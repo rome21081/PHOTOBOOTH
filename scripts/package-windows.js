@@ -6,6 +6,7 @@ import { packager } from "@electron/packager";
 
 const require = createRequire(import.meta.url);
 const { version } = require("electron/package.json");
+const checksums = require("electron/checksums.json");
 const { version: appVersion } = require("../desktop/package.json");
 const out = path.resolve("release", appVersion);
 const zipName = "YAKAP-Photobooth-Windows-x64.zip";
@@ -17,6 +18,7 @@ const [appDirectory] = await packager({
   platform: "win32",
   arch: "x64",
   electronVersion: version,
+  download: { checksums },
   asar: true,
   overwrite: true,
 });
